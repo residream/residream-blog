@@ -28,36 +28,36 @@ const sites = [
     href: 'https://github.com/lyc8503/UptimeFlare'
   },
   {
-    folder: 'residream-blog-chef',
-    assets: 'deploy/cloudflare/site-ui/assets',
-    manifest: 'deploy/cloudflare/site-ui/manifest.json',
-    title: 'Online tools',
-    name: 'CyberChef',
-    href: 'https://github.com/gchq/CyberChef'
+    folder: 'residream-blog-clip',
+    assets: 'public/site-ui',
+    manifest: 'site-ui.json',
+    title: 'Cloud clipboard',
+    name: 'Clip9',
+    href: 'https://github.com/Jonnyan404/clip9'
   }
 ]
+const requested = process.argv.slice(2)
+const targets = requested.length
+  ? sites.filter((site) => site.folder === `residream-blog-${requested[0]}`)
+  : sites
+if (requested.length > 1 || !targets.length)
+  throw new Error('Usage: bun run ui:sync [stats|status|clip]')
+
+// Check all destinations before changing the first snapshot.
+await Promise.all(targets.map(({ folder }) => readFile(join(projects, folder, 'package.json'))))
 const config = theme as SiteConfig
 const { css, fonts } = await buildSiteUI(root, config)
-const files = ['bootstrap.js', 'client.js', 'render.ts']
-const hash = createHash('sha256').update(
-  JSON.stringify({
-    title: config.title,
-    author: config.author,
-    header: config.header,
-    footer: config.footer,
-    sites
-  })
-)
-for (const name of files) hash.update(await readFile(join(source, name)))
-hash.update(css)
-for (const path of fonts.values()) hash.update(await readFile(path))
-const version = hash.digest('hex').slice(0, 16)
 const bootstrap = await readFile(join(source, 'bootstrap.js'), 'utf8')
+// The app list and inline header/footer are not part of the cached files.
+const hash = createHash('sha256')
+  .update(css)
+  .update(await readFile(join(source, 'client.js')))
+for (const [name, path] of fonts) hash.update(name).update(await readFile(path))
+const version = hash.digest('hex').slice(0, 16)
 
 // Each destination owns a complete snapshot; no site needs the blog at runtime.
-for (const site of sites) {
+for (const site of targets) {
   const target = join(projects, site.folder)
-  await readFile(join(target, 'package.json'))
   const assetsRoot = join(target, site.assets)
   const output = join(assetsRoot, version)
   await mkdir(output, { recursive: true })

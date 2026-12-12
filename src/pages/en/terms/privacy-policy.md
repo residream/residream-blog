@@ -2,12 +2,12 @@
 layout: '@/layouts/IndividualPage.astro'
 
 title: 'Privacy Policy'
-description: 'Last updated: 2026-10-03'
+description: 'Last updated: 2026-12-12'
 language: 'en'
 back: '/terms'
 ---
 
-This is a static site. The pages themselves contain no server-side code, and the site does not actively collect information about visitors, except in the cases described below.
+The main blog serves static pages. This policy explains what data the blog and its related services process when you use them.
 
 ## Server logs
 
@@ -44,9 +44,17 @@ The data is stored in Cloudflare Analytics Engine and is **automatically deleted
 
 The analytics dashboard is public, and anyone can view it: <https://stats.residream.com>
 
+## Cloud clipboard
+
+The cloud clipboard lets you transfer items temporarily without an account. It reads your system clipboard only when you paste. You can also type text, select files or drag them into the page. Your browser encrypts text, file names, file types and file contents before sending them. The server stores the encrypted data, record IDs, sizes, timestamps and pin status. It also processes connection information. To rate-limit requests, it briefly stores a hash of your IP address, the action and the time window, along with a request count.
+
+When you enter an eight-digit transfer code, the sender must verify your device and approve the request. The code expires after two minutes at most or as soon as one request is approved. The server temporarily stores a hash of the code, pairing public keys and the encrypted invitation. A QR code or full invitation link contains a key and allows access without device approval. Share it only with people you trust. If you set a room password, recipients also need to enter it in their browser. The password stays on their device.
+
+The current tab keeps the invitation in `sessionStorage` until you leave the room. All members can read, add and delete items or close the room. Rooms expire after one hour by default. You can also choose 10 minutes or 24 hours. Once a room closes or expires, the server stops serving its contents and cleans up stored data in batches. Members keep any copies they have already saved.
+
 ## Appearance preference
 
-The appearance you choose (match system, light, or dark) is saved in your browser's local storage and in a cookie named `residream-theme`. This cookie applies to residream.com and its subdomains, so that the blog, visitor analytics, website status, and online tools all display the same appearance. Your browser sends it along with requests to these sites, but it only records your appearance choice and contains no identifying information.
+The appearance you choose (match system, light, or dark) is saved in your browser's local storage and in a cookie named `residream-theme`. This cookie applies to residream.com and its subdomains, so the blog, visitor analytics, website status, cloud clipboard and online tools share the same appearance. Your browser sends it along with requests to these sites, but it only records your appearance choice and contains no identifying information.
 
 ## Third-party resources
 
