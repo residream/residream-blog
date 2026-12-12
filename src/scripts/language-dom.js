@@ -38,7 +38,7 @@ function update(current, next) {
     return
 
   const keepClass = current.matches(
-    'rd-header, #action-buttons, #sidebar, toc-heading a, .toc-progress, .medium-zoom-image'
+    'rd-header, collapse-component, #action-buttons, #sidebar, toc-heading a, .toc-progress, .medium-zoom-image'
   )
   const keepStyle = current.matches('rd-header, #blurImage, .medium-zoom-image, .toc-progress')
   for (const attribute of Array.from(current.attributes)) {
