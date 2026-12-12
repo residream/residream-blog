@@ -21,7 +21,7 @@ import '@pagefind/default-ui/css/ui.css'
   type SearchUI = { destroy(): void; triggerSearch(term: string): void }
 
   class SiteSearch extends HTMLElement {
-    instance?: SearchUI
+    views = new Map<string, { element: HTMLElement; ui: SearchUI }>()
     factory?: new (options: Record<string, unknown>) => SearchUI
     revision = 0
 
@@ -34,25 +34,40 @@ import '@pagefind/default-ui/css/ui.css'
         this.factory = PagefindUI
       }
       if (!this.isConnected || revision !== this.revision) return
-      const query = this.querySelector<HTMLInputElement>('input')?.value || ''
-      this.instance?.destroy()
+      const root = this.querySelector<HTMLElement>('#site-search')
       const PagefindUI = this.factory
-      if (!PagefindUI) return
-      this.instance = new PagefindUI({
-        element: '#site-search',
-        baseUrl: import.meta.env.BASE_URL,
-        bundlePath: `${import.meta.env.BASE_URL.replace(/\/$/, '')}/scripts/search/`,
-        showImages: false,
-        showSubResults: true,
-        processResult: (result: { url: string; sub_results: Array<{ url: string }> }) => {
-          result.url = formatURL(result.url)
-          result.sub_results = result.sub_results.map((sub_result) => {
-            sub_result.url = formatURL(sub_result.url)
-            return sub_result
-          })
-        }
-      })
-      if (query) this.instance?.triggerSearch(query)
+      if (!root || !PagefindUI) return
+      const lang = document.documentElement.lang
+      const input = root.querySelector('input')
+      const query = input?.value || ''
+      if (input && query) {
+        // Cancel the inactive widget's debounce and hide obsolete results.
+        input.value = ''
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      }
+      // Pagefind may still be initializing. Detach the old view so its callbacks
+      // have a live target, without leaving duplicate controls in the document.
+      const cached = this.views.get(lang)
+      const element = cached?.element ?? document.createElement('div')
+      root.replaceChildren(element)
+      const ui =
+        cached?.ui ??
+        new PagefindUI({
+          element,
+          baseUrl: import.meta.env.BASE_URL,
+          bundlePath: `${import.meta.env.BASE_URL.replace(/\/$/, '')}/scripts/search/`,
+          showImages: false,
+          showSubResults: true,
+          processResult: (result: { url: string; sub_results: Array<{ url: string }> }) => {
+            result.url = formatURL(result.url)
+            result.sub_results = result.sub_results.map((sub_result) => {
+              sub_result.url = formatURL(sub_result.url)
+              return sub_result
+            })
+          }
+        })
+      this.views.set(lang, { element, ui })
+      if (query) ui.triggerSearch(query)
     }
 
     connectedCallback() {
@@ -66,8 +81,8 @@ import '@pagefind/default-ui/css/ui.css'
       this.revision++
       document.removeEventListener('DOMContentLoaded', this.initialize)
       document.removeEventListener('rd:language-change', this.initialize)
-      this.instance?.destroy()
-      this.instance = undefined
+      for (const { ui } of this.views.values()) ui.destroy()
+      this.views.clear()
     }
   }
   customElements.define('site-search', SiteSearch)

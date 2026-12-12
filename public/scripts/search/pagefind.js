@@ -1,12 +1,36 @@
-import * as pagefind from '../../pagefind/pagefind.js'
+import { createInstance } from '../../pagefind/pagefind.js'
 
-export * from '../../pagefind/pagefind.js'
+export { createInstance }
 
-let documents
-let fragmentCache = new WeakMap()
-let disposal = Promise.resolve()
+// Pagefind selects a language when the instance is created. Keep its index,
+// literal search hints and fragment cache together for the lifetime of this page.
+const sessions = new Map()
 let generation = 0
 const pending = new Set()
+
+const language = () => document.documentElement.lang.toLowerCase()
+const primary = language()
+
+function session() {
+  const lang = language()
+  if (!sessions.has(lang)) sessions.set(lang, { lang, fragmentCache: new WeakMap() })
+  return sessions.get(lang)
+}
+
+async function withIndex(run) {
+  const index = session()
+  if (!index.api) {
+    // Instances from one Pagefind module share a worker. Isolate the second
+    // language's WASM state, loading that module only when it is first used.
+    const create =
+      index.lang === primary
+        ? createInstance
+        : (await import('../../pagefind/pagefind.js?alternate')).createInstance
+    if (index.lang !== language() || sessions.get(index.lang) !== index) return
+    index.api ??= create(index.options)
+  }
+  return track(run(index))
+}
 
 function track(promise) {
   pending.add(promise)
@@ -15,28 +39,27 @@ function track(promise) {
   return promise
 }
 
-// Pagefind UI tears down asynchronously; a new locale must wait for the old index.
-export function destroy() {
+export async function destroy() {
   generation++
-  documents = undefined
-  fragmentCache = new WeakMap()
-  const finishing = [...pending]
-  disposal = disposal.then(async () => {
-    await Promise.allSettled(finishing)
-    await pagefind.destroy()
-  })
-  return disposal
+  const previous = [...sessions.values()]
+  sessions.clear()
+  await Promise.allSettled([...pending])
+  await Promise.all(previous.map(({ api }) => api?.destroy()))
 }
 
 export async function options(value) {
-  await disposal
-  return track(pagefind.options(value))
+  const index = session()
+  if (index.api) return track(index.api.options(value))
+  index.options = value
 }
 
-export async function filters() {
-  await disposal
-  return track(pagefind.filters())
-}
+export const init = () => withIndex(({ api }) => api.init())
+export const filters = async () => (await withIndex(({ api }) => api.filters())) ?? {}
+export const mergeIndex = (...args) => withIndex(({ api }) => api.mergeIndex(...args))
+export const debouncedSearch = (...args) => withIndex(({ api }) => api.debouncedSearch(...args))
+
+// The UI doesn't await speculative requests. Let search report any actual failure.
+export const preload = (...args) => withIndex(({ api }) => api.preload(...args)).catch(() => {})
 
 const escapeHtml = (text) =>
   text.replace(
@@ -51,9 +74,8 @@ const escapeHtml = (text) =>
       })[char]
   )
 
-async function loadHints() {
+async function loadHints(lang) {
   try {
-    const lang = document.documentElement.lang.toLowerCase()
     if (!/^[a-z-]+$/.test(lang)) return
     const url = new URL(`../../pagefind/han-${lang}.json`, import.meta.url)
     const response = await fetch(url, { signal: AbortSignal.timeout(1600) })
@@ -69,7 +91,7 @@ async function loadHints() {
 }
 
 // Keep the same fragment snapshot across successive literal searches in one index.
-function loadRecord(entry) {
+function loadRecord(entry, fragmentCache) {
   if (!fragmentCache.has(entry)) {
     const loaded = entry.data().then((data) => ({ entry, data }))
     fragmentCache.set(entry, loaded)
@@ -78,20 +100,20 @@ function loadRecord(entry) {
   return fragmentCache.get(entry)
 }
 
-async function loadDocuments(term, original, unfiltered) {
-  documents ??= pagefind
+async function loadDocuments(index, term, original, unfiltered) {
+  index.documents ??= index.api
     .search(null)
     .then(async ({ results }) => {
       // For broad native matches the hints can cost more than the remaining
       // fragments. Once loaded, the full set is cached for subsequent terms.
       const broad = unfiltered.results.length >= Math.max(1, Math.floor(results.length / 2))
-      return { results, hints: broad ? undefined : await loadHints() }
+      return { results, hints: broad ? undefined : await loadHints(index.lang) }
     })
     .catch((error) => {
-      documents = undefined
+      index.documents = undefined
       throw error
     })
-  const { results, hints } = await documents
+  const { results, hints } = await index.documents
   let candidates = results
   if (hints) {
     const native = new Set([...original.results, ...unfiltered.results].map((entry) => entry.id))
@@ -109,7 +131,7 @@ async function loadDocuments(term, original, unfiltered) {
       return native.has(id) || typeof row !== 'string' || keys.every((key) => row.includes(key))
     })
   }
-  return Promise.all(candidates.map(loadRecord))
+  return Promise.all(candidates.map((entry) => loadRecord(entry, index.fragmentCache)))
 }
 
 function countFilters(records) {
@@ -156,15 +178,16 @@ function literalResult({ entry, data }, terms) {
 
 // Pagefind's index and the browser can disagree on Chinese word boundaries.
 // Reuse its compressed fragments for literal matches, loaded only for Chinese queries.
-async function searchCurrent(term, options = {}) {
-  const original = await pagefind.search(term, options)
-  if (!term || !/\p{Script=Han}/u.test(term)) return original
+async function searchCurrent(index, term, options = {}) {
+  const current = generation
+  const original = await index.api.search(term, options)
+  if (current !== generation || !term || !/\p{Script=Han}/u.test(term)) return original
   try {
     const hasFilters = Object.keys(options.filters ?? {}).length > 0
     const unfiltered = hasFilters
-      ? await pagefind.search(term, { ...options, filters: {} })
+      ? await index.api.search(term, { ...options, filters: {} })
       : original
-    const records = await loadDocuments(term, original, unfiltered)
+    const records = await loadDocuments(index, term, original, unfiltered)
     const query = term.trim().toLocaleLowerCase()
     const terms = /^".+"$/.test(query) ? [query.slice(1, -1)] : query.split(/\s+/)
     const matches = records.filter(({ data }) =>
@@ -175,7 +198,7 @@ async function searchCurrent(term, options = {}) {
       ...matches.map((r) => r.entry.id)
     ])
     const allowed = hasFilters
-      ? new Set((await pagefind.search(null, options)).results.map((r) => r.id))
+      ? new Set((await index.api.search(null, options)).results.map((r) => r.id))
       : allIds
     const results = new Map(original.results.map((entry) => [entry.id, entry]))
     for (const record of matches) {
@@ -206,10 +229,9 @@ async function searchCurrent(term, options = {}) {
 }
 
 export async function search(term, options = {}) {
-  await disposal
   const current = generation
-  const result = await track(searchCurrent(term, options))
-  if (current !== generation)
+  const result = await withIndex((index) => searchCurrent(index, term, options))
+  if (!result || current !== generation)
     return { results: [], unfilteredResultCount: 0, filters: {}, totalFilters: {} }
   return {
     ...result,

@@ -39,9 +39,12 @@ async function example(t) {
   await writeFile(join(root, 'package.json'), '{"type":"module"}')
   await writeFile(
     join(dir, 'pagefind.js'),
-    'export const { search, destroy, preload } = globalThis.stubPagefind'
+    'export const createInstance = (options) => globalThis.stubPagefind.createInstance(options)'
   )
   const stub = {
+    createInstance() {
+      return this
+    },
     async search(term, { filters } = {}) {
       const results =
         term === null
@@ -118,4 +121,61 @@ test('a broad first search skips the hints and keeps all fragments available', a
   assert.deepEqual(ids(await api.search('云剪贴板')), ['zh-cn_0'])
   assert.deepEqual(hits, [0, 1, 2, 3])
   assert.equal(load.mock.callCount(), 0)
+})
+
+test('switching languages during a search isolates both indexes and reuses their fragments', async (t) => {
+  const { api, hits, load, stub } = await example(t)
+  const gate = Promise.withResolvers()
+  const created = []
+  const destroyed = []
+  stub.createInstance = () => {
+    const lang = document.documentElement.lang
+    created.push(lang)
+    return {
+      async search(term, options) {
+        if (lang === 'en') return { results: [] }
+        if (term) await gate.promise
+        return stub.search(term, options)
+      },
+      async destroy() {
+        destroyed.push(lang)
+      }
+    }
+  }
+  const first = api.search('云剪贴板')
+  document.documentElement.lang = 'en'
+  assert.deepEqual(ids(await api.search('云剪贴板')), [])
+  gate.resolve()
+  assert.deepEqual(ids(await first), ['zh-cn_0'])
+  assert.deepEqual(ids(await api.search('云剪贴板')), [])
+  document.documentElement.lang = 'zh-CN'
+  assert.deepEqual(ids(await api.search('云剪贴板')), ['zh-cn_0'])
+  assert.deepEqual(hits, [0])
+  assert.deepEqual(created, ['zh-CN', 'en'])
+  assert.deepEqual(
+    load.mock.calls.map(({ arguments: [url] }) => url.pathname.split('/').pop()),
+    ['han-en.json', 'han-zh-cn.json']
+  )
+  await api.destroy()
+  assert.deepEqual(destroyed, created)
+})
+
+test('disposal discards pending results and failed preloads do not hide search errors', async (t) => {
+  const { api, stub, load } = await example(t)
+  const block = Promise.withResolvers()
+  stub.search = () => block.promise
+  const pending = api.search('题解')
+  const closing = api.destroy()
+  block.resolve({ results: [{ id: 'stale' }] })
+  assert.deepEqual(ids(await pending), [])
+  await closing
+  assert.equal(load.mock.callCount(), 0)
+  stub.preload = async () => {
+    throw new Error('preload failed')
+  }
+  stub.search = async () => {
+    throw new Error('search failed')
+  }
+  await api.preload('test')
+  await assert.rejects(api.search('test'), /search failed/)
 })
