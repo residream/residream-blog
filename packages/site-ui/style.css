@@ -23,11 +23,6 @@ rd-header {
     transform: translateY(-5rem);
   }
 }
-@media (max-width: 639px) {
-  rd-header:not(.expanded) #headerExpandContent {
-    visibility: hidden;
-  }
-}
 @media (min-width: 800px) {
   rd-header.not-top {
     margin-inline: 8%;
@@ -38,7 +33,10 @@ rd-header {
 }
 
 /* header menu */
-@media (max-width: 640px) {
+@media (width < 640px) {
+  rd-header:not(.expanded) #headerExpandContent {
+    visibility: hidden;
+  }
   #headerExpandContent {
     grid-template-rows: 0fr;
     transition:

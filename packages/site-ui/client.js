@@ -50,19 +50,21 @@
           const target = event.target instanceof Element ? event.target : null
           const themeToggle = target?.closest('[data-rd-theme-toggle]')
           if (themeToggle) switchTheme(themeToggle)
-          else if (target?.closest('[data-rd-menu-toggle]'))
-            menu(!this.classList.contains('expanded'))
-          else if (target?.closest('a')) menu(false)
+          else if (target?.closest('[data-rd-menu-toggle]')) {
+            const open = !this.classList.contains('expanded')
+            menu(open)
+            // The links precede the toggle in the tab order.
+            if (open && event.detail === 0)
+              this.querySelector('#headerExpandContent a[href]')?.focus({ preventScroll: true })
+          } else if (target?.closest('a')) menu(false)
         },
         options
       )
-      document.addEventListener(
-        'click',
-        (event) => {
-          if (!this.contains(event.target)) menu(false)
-        },
-        options
-      )
+      const closeOutside = (event) => {
+        if (this.classList.contains('expanded') && !this.contains(event.target)) menu(false)
+      }
+      document.addEventListener('click', closeOutside, options)
+      document.addEventListener('focusin', closeOutside, options)
       document.addEventListener(
         'keydown',
         (event) => {

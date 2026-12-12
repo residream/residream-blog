@@ -73,7 +73,7 @@ export function renderHeader(
         navigation
           ? `<div id="headerExpandContent" class="${c('end-0 start-0 top-12 grid border border-transparent group-[.not-top]:rounded-xl group-[.expanded]:opacity-100 dark:group-[.expanded.not-top]:bg-muted max-sm:absolute max-sm:opacity-0 max-sm:group-[.not-top]:border-border max-sm:group-[.expanded.not-top]:bg-background max-sm:group-[.not-top]:px-4 max-sm:group-[.not-top]:py-2 sm:grid-rows-1')}">
         <div class="${c('flex flex-col items-center justify-center overflow-hidden sm:flex-row')}">
-        ${(config.header.menu || []).map((item) => `<a href="${url(item.link, origin)}" class="${c('w-full flex-none grow py-2 text-right font-medium transition-none hover:text-primary sm:w-fit sm:px-3')}" aria-label="Nav menu item" data-astro-prefetch>${escape(item.title)}</a>`).join(' ')}
+        ${(config.header.menu || []).map((item) => `<a href="${url(item.link, origin)}" class="${c('w-full flex-none grow py-2 text-right font-medium transition-none hover:text-primary sm:w-fit sm:px-3')}" data-astro-prefetch>${escape(item.title)}</a>`).join(' ')}
           <div class="${c('flex w-full grow flex-row justify-end gap-x-3 sm:w-fit sm:gap-x-5')}"><a class="${c('px-1 py-2 transition-none sm:px-2')}" href="${url(searchPath, origin)}" title="Search"><span class="${c('sr-only')}">Search</span>${icon('search', c('size-5'))}</a></div>
         </div>
       </div>`
