@@ -15,6 +15,7 @@ import { remarkAddZoomable, remarkReadingTime } from './plugins/remark-plugins'
 import { vitePluginUserConfig } from './plugins/virtual-user-config'
 import { UserConfigSchema, type UserInputConfig } from './types/user-config'
 import { parseWithFriendlyErrors } from './utils/error-map'
+import { writeHanIndexes } from './utils/han-index'
 
 export default function AstroPureIntegration(opts: UserInputConfig): AstroIntegration {
   if (typeof opts !== 'object' || opts === null || Array.isArray(opts))
@@ -102,7 +103,7 @@ export default function AstroPureIntegration(opts: UserInputConfig): AstroIntegr
         })
       },
 
-      'astro:build:done': async ({ dir }) => {
+      'astro:build:done': async ({ dir, logger }) => {
         // Pagefind index hook
         if (!opts.integ.pagefind) return
         try {
@@ -118,11 +119,15 @@ export default function AstroPureIntegration(opts: UserInputConfig): AstroIntegr
           const indexed = await index.addDirectory({ path: targetDir })
           if (indexed.errors.length || !indexed.page_count)
             throw new Error(`Pagefind indexing failed: ${indexed.errors.join('; ') || 'no pages'}`)
-          const written = await index.writeFiles({
-            outputPath: fileURLToPath(new URL('./pagefind/', dir))
-          })
+          const outputPath = fileURLToPath(new URL('./pagefind/', dir))
+          const written = await index.writeFiles({ outputPath })
           if (written.errors.length)
             throw new Error(`Pagefind output failed: ${written.errors.join('; ')}`)
+          try {
+            await writeHanIndexes(outputPath)
+          } catch {
+            logger.warn('Chinese search will scan all fragments. Could not generate Han indexes.')
+          }
         } finally {
           await pagefind.close()
         }

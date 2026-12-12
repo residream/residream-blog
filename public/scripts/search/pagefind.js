@@ -3,6 +3,7 @@ import * as pagefind from '../../pagefind/pagefind.js'
 export * from '../../pagefind/pagefind.js'
 
 let documents
+let fragmentCache = new WeakMap()
 let disposal = Promise.resolve()
 let generation = 0
 const pending = new Set()
@@ -18,6 +19,7 @@ function track(promise) {
 export function destroy() {
   generation++
   documents = undefined
+  fragmentCache = new WeakMap()
   const finishing = [...pending]
   disposal = disposal.then(async () => {
     await Promise.allSettled(finishing)
@@ -49,17 +51,65 @@ const escapeHtml = (text) =>
       })[char]
   )
 
-async function loadDocuments() {
+async function loadHints() {
+  try {
+    const lang = document.documentElement.lang.toLowerCase()
+    if (!/^[a-z-]+$/.test(lang)) return
+    const url = new URL(`../../pagefind/han-${lang}.json`, import.meta.url)
+    const response = await fetch(url, { signal: AbortSignal.timeout(1600) })
+    if (!response.ok) return
+    const { version, common, pages, checksum } = await response.json()
+    if (version !== 1 || typeof common !== 'string' || !pages) return
+    const bytes = new TextEncoder().encode(JSON.stringify([common, pages]))
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
+    if (btoa(String.fromCharCode(...hash)) === checksum) return { common, pages }
+  } catch {
+    // A missing, stale or damaged hint file must not disable literal matching.
+  }
+}
+
+// Keep the same fragment snapshot across successive literal searches in one index.
+function loadRecord(entry) {
+  if (!fragmentCache.has(entry)) {
+    const loaded = entry.data().then((data) => ({ entry, data }))
+    fragmentCache.set(entry, loaded)
+    loaded.catch(() => fragmentCache.delete(entry))
+  }
+  return fragmentCache.get(entry)
+}
+
+async function loadDocuments(term, original, unfiltered) {
   documents ??= pagefind
     .search(null)
-    .then(async ({ results }) =>
-      Promise.all(results.map(async (entry) => ({ entry, data: await entry.data() })))
-    )
+    .then(async ({ results }) => {
+      // For broad native matches the hints can cost more than the remaining
+      // fragments. Once loaded, the full set is cached for subsequent terms.
+      const broad = unfiltered.results.length >= Math.max(1, Math.floor(results.length / 2))
+      return { results, hints: broad ? undefined : await loadHints() }
+    })
     .catch((error) => {
       documents = undefined
       throw error
     })
-  return documents
+  const { results, hints } = await documents
+  let candidates = results
+  if (hints) {
+    const native = new Set([...original.results, ...unfiltered.results].map((entry) => entry.id))
+    const required = new Set(term.match(/\p{Script=Han}/gu))
+    let previous
+    for (const letter of term) {
+      // Never join separate search words across whitespace or punctuation.
+      if (previous && hints.common.includes(letter)) required.add(` ${previous}${letter} `)
+      previous = hints.common.includes(letter) ? letter : undefined
+    }
+    const keys = [...required]
+    candidates = results.filter(({ id }) => {
+      const row = hints.pages[id]
+      // Keep every native hit for ranking and filters. Unknown fragment IDs need a full read.
+      return native.has(id) || typeof row !== 'string' || keys.every((key) => row.includes(key))
+    })
+  }
+  return Promise.all(candidates.map(loadRecord))
 }
 
 function countFilters(records) {
@@ -110,16 +160,16 @@ async function searchCurrent(term, options = {}) {
   const original = await pagefind.search(term, options)
   if (!term || !/\p{Script=Han}/u.test(term)) return original
   try {
-    const records = await loadDocuments()
+    const hasFilters = Object.keys(options.filters ?? {}).length > 0
+    const unfiltered = hasFilters
+      ? await pagefind.search(term, { ...options, filters: {} })
+      : original
+    const records = await loadDocuments(term, original, unfiltered)
     const query = term.trim().toLocaleLowerCase()
     const terms = /^".+"$/.test(query) ? [query.slice(1, -1)] : query.split(/\s+/)
     const matches = records.filter(({ data }) =>
       terms.every((word) => data.content.toLocaleLowerCase().includes(word))
     )
-    const hasFilters = Object.keys(options.filters ?? {}).length > 0
-    const unfiltered = hasFilters
-      ? await pagefind.search(term, { ...options, filters: {} })
-      : original
     const allIds = new Set([
       ...unfiltered.results.map((r) => r.id),
       ...matches.map((r) => r.entry.id)
