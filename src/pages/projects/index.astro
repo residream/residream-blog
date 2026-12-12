@@ -3,10 +3,11 @@ import { Button, Collapse, Icon } from 'astro-pure/user'
 import PageLayout from '@/layouts/CommonPage.astro'
 import ProjectSection from '@/components/projects/ProjectSection.astro'
 import Sponsorship from '@/components/projects/Sponsorship.astro'
-import { getLocale } from '@/utils/i18n'
+import { getLocale, uiText } from '@/utils/i18n'
 import alipay from '@/assets/alipay-qrcode.jpg'
 import wechat from '@/assets/wechat-qrcode.jpg'
 
+const locale = getLocale(Astro.url)
 const headings = [
   { depth: 2, slug: 'projects', text: 'Projects' },
   { depth: 2, slug: 'sponsorship', text: 'Sponsorship' }
@@ -43,7 +44,7 @@ const headings = [
         description: 'A blog, built with Astro and Astro Theme Pure',
         links: [
           { type: 'github', href: 'https://github.com/residream/residream-blog' },
-          { type: 'site', href: getLocale(Astro.url) === 'en' ? '/en' : 'https://residream.com' }
+          { type: 'site', href: locale === 'en' ? '/en' : 'https://residream.com' }
         ]
       },
       {
@@ -83,7 +84,11 @@ const headings = [
         },
         {
           name: '📋 Cloud clipboard',
-          description: 'Transfer text and files between devices without an account, based on Clip9',
+          description: uiText(
+            'projects.clip.description',
+            '云剪贴板，免登录跨设备传输文字和文件。基于 Clip9。',
+            locale
+          ),
           links: [{ type: 'site', href: 'https://clip.residream.com' }]
         }
       ]}
