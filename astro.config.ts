@@ -39,8 +39,8 @@ export default defineConfig({
   server: { host: true },
   // https://docs.astro.build/en/guides/prefetch/
   prefetch: {
-    // prefetchAll: true,
-    defaultStrategy: 'viewport'
+    // Avoid downloading every article while a visitor scans a list.
+    defaultStrategy: 'hover'
   },
 
   // [Adapter]
