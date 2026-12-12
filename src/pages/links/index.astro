@@ -44,17 +44,19 @@ const linkEditPage = 'https://github.com/residream/residream-blog/blob/main/publ
   </p>
   <blockquote class='not-prose grid grid-cols-[auto_1fr] gap-x-2 break-words border-s-4 ps-4'>
     {
-      linksConf.applyTip.map(({ name, val }) => {
-        const script = `navigator.clipboard.writeText('${val}');document.dispatchEvent(new CustomEvent('toast',{detail:{message:'Copied "${val}" to clipboard!'}}))`
-        return (
-          <>
-            <span class='text-end'>{name}:</span>
-            <samp class='cursor-pointer' onclick={script}>
-              {val}
-            </samp>
-          </>
-        )
-      })
+      linksConf.applyTip.map(({ name, val }) => (
+        <>
+          <span class='text-end'>{name}:</span>
+          <button
+            type='button'
+            data-copy-text={val}
+            aria-label={locale === 'en' ? `Copy ${name}` : `复制${name}`}
+            class='min-w-0 cursor-pointer text-start focus-visible:outline-primary'
+          >
+            <samp>{val}</samp>
+          </button>
+        </>
+      ))
     }
   </blockquote>
 

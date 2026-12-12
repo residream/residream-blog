@@ -88,7 +88,8 @@ export const addLanguage = (): ShikiTransformer => {
 export const addCopyButton = (timeout?: number): ShikiTransformer => {
   const toggleMs = timeout || 2000
   return {
-    name: 'shiki-transformer-copy-button',
+    // Astro caches rendered Markdown by transformer name, excluding the function body.
+    name: `shiki-transformer-copy-button-v2-${toggleMs}`,
     pre(node) {
       const button = h(
         'button',
@@ -96,11 +97,7 @@ export const addCopyButton = (timeout?: number): ShikiTransformer => {
           class: 'copy text-muted-foreground p-1 box-content border rounded-lg bg-card',
           'aria-label': 'Copy code',
           'data-code': this.source,
-          onclick: `
-          navigator.clipboard.writeText(this.dataset.code);
-          this.classList.add('copied');
-          setTimeout(() => this.classList.remove('copied'), ${toggleMs})
-        `
+          'data-copy-ms': toggleMs
         },
         [
           h('div', { class: 'ready' }, [

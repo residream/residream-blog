@@ -78,6 +78,8 @@ const { meta, highlightColor, back = '/', ...props } = Astro.props
 </PageLayout>
 
 <script>
+  import '../scripts/copy'
+
   // Sidebar drawer on small screens
   const sidebarButton = document.getElementById('sidebar-btn')
   const sidebar = document.getElementById('sidebar')
