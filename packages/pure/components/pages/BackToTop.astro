@@ -132,6 +132,14 @@ const { header: headerName, content: contentName, needPercent = true } = Astro.p
 <style>
   #action-buttons {
     transform: translateY(4rem);
+    /* Leave the page clickable through gaps and keep the hidden control out of Tab order. */
+    pointer-events: none;
+    & :global(button) {
+      pointer-events: auto;
+    }
+    &:not(.show) scroll-button {
+      visibility: hidden;
+    }
     &.show {
       transform: translateY(0);
       & #to-top-btn {

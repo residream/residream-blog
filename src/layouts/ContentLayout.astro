@@ -84,17 +84,22 @@ const { meta, highlightColor, back = '/', ...props } = Astro.props
   const sidebarButton = document.getElementById('sidebar-btn')
   const sidebar = document.getElementById('sidebar')
   const sidebarShade = document.getElementById('sidebar-shade')
+  const desktop = matchMedia('(min-width: 768px)')
   // Bumped on every open or close so a pending close cannot hide a reopened drawer
   let generation = 0
 
-  function openSidebar() {
-    if (!sidebar || !sidebarShade) return
+  function openSidebar(keyboard: boolean) {
+    if (!sidebar || !sidebarShade || desktop.matches) return
     generation++
     sidebar.classList.remove('closing')
     sidebarShade.classList.remove('closing')
     sidebar.classList.add('show')
     sidebarShade.style.display = 'block'
     sidebarButton?.setAttribute('aria-expanded', 'true')
+    if (keyboard) {
+      sidebar.scrollTop = 0
+      sidebar.querySelector<HTMLElement>('a[href]')?.focus({ preventScroll: true })
+    }
   }
 
   function closeSidebar(animate = true) {
@@ -119,10 +124,20 @@ const { meta, highlightColor, back = '/', ...props } = Astro.props
     setTimeout(finish, 400)
   }
 
-  sidebarButton?.addEventListener('click', () => {
+  sidebarButton?.addEventListener('click', (event) => {
     if (sidebar?.classList.contains('show') && !sidebar.classList.contains('closing'))
       closeSidebar()
-    else openSidebar()
+    else openSidebar(event.detail === 0)
+  })
+  desktop.addEventListener('change', () => closeSidebar(false))
+  document.addEventListener('focusin', (event) => {
+    if (
+      sidebar?.classList.contains('show') &&
+      event.target instanceof Node &&
+      !sidebar.contains(event.target) &&
+      event.target !== sidebarButton
+    )
+      closeSidebar(false)
   })
   sidebarShade?.addEventListener('click', () => closeSidebar())
   // Jumping to a section should reveal it rather than leave the drawer over it
@@ -132,7 +147,7 @@ const { meta, highlightColor, back = '/', ...props } = Astro.props
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape' || !sidebar?.classList.contains('show')) return
     closeSidebar()
-    sidebarButton?.focus()
+    sidebarButton?.focus({ preventScroll: true })
   })
   document.addEventListener('rd:before-language-change', () => closeSidebar(false))
 </script>
@@ -142,7 +157,7 @@ const { meta, highlightColor, back = '/', ...props } = Astro.props
       display: none !important;
     }
   }
-  @media (max-width: 767px) {
+  @media (width < 768px) {
     aside.show {
       display: block !important;
       opacity: 1;
@@ -211,13 +226,13 @@ const { meta, highlightColor, back = '/', ...props } = Astro.props
       animation: 200ms ease-in fade-out forwards;
     }
   }
-  @media (max-width: 767px) and (prefers-reduced-motion: reduce) {
+  @media (width < 768px) and (prefers-reduced-motion: reduce) {
     aside,
     #sidebar-shade {
       animation: none !important;
     }
   }
-  @media (max-width: 639px) {
+  @media (width < 640px) {
     aside {
       min-width: 55vw !important;
     }
