@@ -106,6 +106,17 @@ const contentParts = body?.includes('<github-card')
 
 {config.integ.mediumZoom.enable && <MediumZoom />}
 
+<script>
+  document.getElementById('content')?.addEventListener('click', (event) => {
+    if (!(event.target instanceof Element)) return
+    const button = event.target.closest('button.collapse-toggle')
+    const block = button?.closest('.astro-code')
+    if (!button || !block) return
+    const collapsed = block.classList.toggle('collapsed')
+    button.setAttribute('aria-expanded', String(!collapsed))
+  })
+</script>
+
 <style>
   /* Measured like the back-to-top percentage: empty when the body reaches the top of the
      screen, full when its end reaches the bottom. Scroll-driven with no script; browsers

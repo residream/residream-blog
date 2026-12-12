@@ -121,7 +121,7 @@ export const addCopyButton = (timeout?: number): ShikiTransformer => {
 export const addCollapse = (displayLineCount?: number): ShikiTransformer => {
   const line = displayLineCount || 15
   return {
-    name: 'shiki-transformer-add-collapse',
+    name: `shiki-transformer-add-collapse-v2-${line}`,
     pre(node) {
       if (this.lines.length <= line) return
       node.properties = {
@@ -132,8 +132,8 @@ export const addCollapse = (displayLineCount?: number): ShikiTransformer => {
         'button',
         {
           class: 'collapse-toggle bg-card text-muted-foreground rounded-lg m-2',
-          'aria-label': 'Toggle collapse code block',
-          onclick: "this.parentElement.classList.toggle('collapsed')"
+          'aria-label': 'Toggle code block',
+          'aria-expanded': 'false'
         },
         [
           h('svg', { class: 'size-5' }, [

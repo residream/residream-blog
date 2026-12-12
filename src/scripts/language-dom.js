@@ -31,11 +31,8 @@ function update(current, next) {
     return
   }
   if (!(current instanceof Element) || current.matches(owned)) return
-  if (
-    current.matches('pre.astro-code') &&
-    current.querySelector('code')?.textContent === next.querySelector('code')?.textContent
-  )
-    return
+  // Shiki wraps the highlighted lines in a pre inside div.astro-code.
+  if (current.matches('.astro-code > pre') && current.isEqualNode(next)) return
 
   const keepClass = current.matches(
     'rd-header, collapse-component, #action-buttons, #sidebar, toc-heading a, .toc-progress, .medium-zoom-image'

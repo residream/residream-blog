@@ -89,9 +89,11 @@ function restore() {
     return false
   const content = document.getElementById('content')
   content?.querySelectorAll('.astro-code').forEach((block, index) => {
-    if (!arrival.expanded.includes(index)) return
-    block.classList.remove('collapsed')
-    block.querySelector('.collapse-toggle')?.setAttribute('aria-expanded', 'true')
+    const button = block.querySelector('.collapse-toggle')
+    if (!button) return
+    const expanded = arrival.expanded.includes(index)
+    block.classList.toggle('collapsed', !expanded)
+    button.setAttribute('aria-expanded', String(expanded))
   })
   const { headings, outline, stops, line } = measure()
   const matched = outline === arrival.outline && arrival.section < stops.length - 1

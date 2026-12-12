@@ -102,6 +102,8 @@ const shares = {
       <button
         id='get-qrcode'
         aria-label='Get QR code'
+        aria-controls='qrcode-container'
+        aria-expanded='false'
         class='group rounded-full bg-muted p-1 text-muted-foreground transition-colors hover:text-primary sm:p-1.5'
       >
         <Icon class='size-5' name='qrcode' />
@@ -122,6 +124,7 @@ const shares = {
       }
     </div>
     <QRCode
+      inert
       class='absolute z-10 -mt-2 box-content max-h-0 max-w-44 overflow-hidden rounded-xl border bg-muted p-4 opacity-0 transition-all duration-300 ease-in-out'
     />
   </div>
@@ -150,5 +153,10 @@ const shares = {
   // QRCode
   const getQRCode = document.getElementById('get-qrcode')
   const qrcodeContainer = document.getElementById('qrcode-container')
-  getQRCode?.addEventListener('click', () => qrcodeContainer?.classList.toggle('expanded'))
+  getQRCode?.addEventListener('click', () => {
+    if (!qrcodeContainer) return
+    const open = qrcodeContainer.classList.toggle('expanded')
+    getQRCode.setAttribute('aria-expanded', String(open))
+    qrcodeContainer.inert = !open
+  })
 </script>
