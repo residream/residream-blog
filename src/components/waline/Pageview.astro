@@ -1,8 +1,9 @@
 <script>
-  import { pageviewCount } from '@waline/client/pageview'
   import config from 'virtual:config'
 
   import { withoutLocale } from '@/utils/i18n'
+
+  import { recordPageview } from '../../scripts/record-pageview'
 
   let counted = false
   const loadPageview = () => {
@@ -10,7 +11,7 @@
     const serverURL = config.integ.waline.server
     if (!serverURL || counted || !document.querySelector('.waline-pageview-count')) return
     counted = true
-    pageviewCount({
+    void recordPageview({
       serverURL,
       path: withoutLocale(window.location.pathname)
     })
