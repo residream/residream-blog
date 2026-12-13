@@ -104,12 +104,12 @@ bun run deploy "$HOME/Desktop/Blog/博客翻新日志：从-WordPress-迁移到-
 
 中间还踩了个坑：测试时发现滚动驱动动画完全没生效，查下来是 CSS 压缩时把 `animation-timeline` 并进了 `animation` 简写，浏览器不接受带时间轴的简写，整条声明直接被丢弃，最后把属性逐项写开才解决
 
-访问统计、网站状态和在线工具三个子站共用主站的页头和主题，新的主题切换也一并同步了过去
+现在访问统计、网站状态和云剪贴板都共用主站的页头和主题，在一个站点选好外观，打开其他站点时也会沿用
 
 
 ## 致谢
 
-感谢 Orac1e 学长的博客源码和这些开源项目，让主站、搜索、评论、状态页、访问统计和在线工具都能顺利搭起来：
+感谢 Orac1e 学长的博客源码和这些开源项目，让主站、搜索、评论、状态页、访问统计和[云剪贴板 Clip](https://clip.residream.com/) 都能顺利搭起来
 
 <github-card data-repo="Byforacle/astro-blog"><a href="https://github.com/Byforacle/astro-blog">Orac1e 学长 · 博客源码</a></github-card>
 
@@ -123,7 +123,7 @@ bun run deploy "$HOME/Desktop/Blog/博客翻新日志：从-WordPress-迁移到-
 
 <github-card data-repo="benvinegar/counterscale"><a href="https://github.com/benvinegar/counterscale">Counterscale · 访问统计</a></github-card>
 
-<github-card data-repo="gchq/CyberChef"><a href="https://github.com/gchq/CyberChef">CyberChef · 在线工具</a></github-card>
+<github-card data-repo="Jonnyan404/clip9" data-description="本站的云剪贴板 Clip 基于 Clip9 的 Web 和 Cloudflare 模块开发。"><a href="https://github.com/Jonnyan404/clip9">Clip9 · 云剪贴板 Clip</a></github-card>
 
 - 参考：[Orac1e](https://orac1e.me) 和 [CWorld](https://cworld0.com) 的博客
 - 头图：画师 [catzz](https://space.bilibili.com/308124) 的作品

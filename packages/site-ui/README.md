@@ -11,7 +11,7 @@
 - 只同步外观偏好 Cookie，不包含统计、登录或业务数据。
 - 主站保留完整导航和头像。三个子站的页头采用「Residream の blog / 当前应用」和主题按钮（手机上只显示当前应用名），保留页脚及各自的 Powered by。
 
-在主站执行 `bun run ui:sync` 会先检查和构建主站，再将固定版本的资源同步到同级目录下的三个项目。可追加一个目标名 `stats`、`status` 或 `clip`。例如 `bun run ui:sync clip` 只更新 `../residream-blog-clip`。Chef 保留独立快照，不再参与同步。
+在主站执行 `bun run ui:sync` 会先检查和构建主站，再将固定版本的资源同步到同级目录下的三个项目。可追加一个目标名 `stats`、`status` 或 `clip`。例如 `bun run ui:sync clip` 只更新 `../residream-blog-clip`。
 
 导出的字体包含主站使用的常规、斜体及备用字体度量。生成文件不要手改，各应用的功能和布局适配在各自源码里维护。同步后分别检查、构建和部署，脚本不会提交代码或上线。
 

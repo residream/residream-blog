@@ -32,15 +32,15 @@
       "avatar": "https://avatars.githubusercontent.com/u/37377181?v=4"
     }
   },
-  "gchq/cyberchef": {
-    "fetchedAt": "2026-09-23T09:48:59.661014Z",
+  "jonnyan404/clip9": {
+    "fetchedAt": "2026-12-13T01:55:48.755Z",
     "data": {
-      "description": "The Cyber Swiss Army Knife - a web app for encryption, encoding, compression and data analysis",
-      "stars": 35924,
-      "forks": 4156,
-      "language": "JavaScript",
-      "license": "Apache-2.0",
-      "avatar": "https://avatars.githubusercontent.com/u/15800240?v=4"
+      "description": "Self-hosted cross-device clipboard and file transfer. Rust server, single binary, no database.",
+      "stars": 15,
+      "forks": 3,
+      "language": "Rust",
+      "license": "MIT",
+      "avatar": "https://avatars.githubusercontent.com/u/20352705?v=4"
     }
   },
   "lyc8503/uptimeflare": {

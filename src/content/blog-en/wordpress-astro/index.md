@@ -104,12 +104,12 @@ Browsers that don't support these features simply keep the old behavior.
 
 I also fell into one trap along the way: in testing, the scroll-driven animations didn't work at all. It turned out the CSS minifier had folded `animation-timeline` into the `animation` shorthand, which browsers reject when it includes a timeline, so the whole declaration was dropped. Writing the properties out one by one fixed it.
 
-The analytics, status, and online tools sub-sites share the main site's header and theme, so the new theme switching has been synced to them as well.
+The analytics dashboard, status page, and cloud clipboard now share the main site's header and theme. When you choose a theme on one site, the others use it the next time you open them.
 
 
 ## Acknowledgments
 
-Thanks to Orac1e, a senior student, for the blog source code, and to these open-source projects, which made it possible to get the main site, search, comments, status page, analytics, and online tools all up and running smoothly:
+Thanks to Orac1e, a senior student, for the blog source code, and to the open-source projects behind the main site, search, comments, status page, analytics, and [Clip, the cloud clipboard](https://clip.residream.com/).
 
 <github-card data-repo="Byforacle/astro-blog"><a href="https://github.com/Byforacle/astro-blog">Orac1e (senior student) · blog source code</a></github-card>
 
@@ -123,7 +123,7 @@ Thanks to Orac1e, a senior student, for the blog source code, and to these open-
 
 <github-card data-repo="benvinegar/counterscale"><a href="https://github.com/benvinegar/counterscale">Counterscale · visitor analytics</a></github-card>
 
-<github-card data-repo="gchq/CyberChef"><a href="https://github.com/gchq/CyberChef">CyberChef · online tools</a></github-card>
+<github-card data-repo="Jonnyan404/clip9" data-description="I built Clip, this site's cloud clipboard, using Clip9's web and Cloudflare modules."><a href="https://github.com/Jonnyan404/clip9">Clip9 · cloud clipboard</a></github-card>
 
 - References: the blogs of [Orac1e](https://orac1e.me) and [CWorld](https://cworld0.com)
 - Cover image: artwork by the illustrator [catzz](https://space.bilibili.com/308124)
