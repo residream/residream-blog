@@ -235,6 +235,10 @@ const { class: className } = Astro.props
     overflow-wrap: anywhere;
   }
 
+  #waline :global(.wl-text-number) {
+    white-space: nowrap;
+  }
+
   /* Reaction buttons */
   #waline :global(.wl-reaction-title, .wl-reaction-text) {
     display: none;
