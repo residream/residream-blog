@@ -37,7 +37,7 @@ document.addEventListener('click', async (event) => {
   } catch {
     if (current === revision && button.isConnected)
       showToast({
-        message: english ? 'Copy failed. Please copy manually.' : '复制失败，请手动复制。'
+        message: english ? 'Copy failed. Please copy manually.' : '复制失败，请手动复制'
       })
     return
   }
