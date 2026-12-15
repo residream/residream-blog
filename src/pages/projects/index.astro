@@ -3,7 +3,7 @@ import { Button, Collapse, Icon } from 'astro-pure/user'
 import PageLayout from '@/layouts/CommonPage.astro'
 import ProjectSection from '@/components/projects/ProjectSection.astro'
 import Sponsorship from '@/components/projects/Sponsorship.astro'
-import { getLocale, uiText } from '@/utils/i18n'
+import { getLocale } from '@/utils/i18n'
 import alipay from '@/assets/alipay-qrcode.jpg'
 import wechat from '@/assets/wechat-qrcode.jpg'
 
@@ -84,11 +84,7 @@ const headings = [
         },
         {
           name: '📋 Cloud clipboard',
-          description: uiText(
-            'projects.clip.description',
-            '云剪贴板，免登录跨设备传输文字和文件。基于 Clip9。',
-            locale
-          ),
+          description: 'Cross-device text and file sharing, powered by Clip9',
           links: [{ type: 'site', href: 'https://clip.residream.com' }]
         }
       ]}
