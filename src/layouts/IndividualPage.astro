@@ -64,7 +64,7 @@ const socialImage = heroImage?.src ?? config.socialCard
       <div
         id='content'
         class={cn(
-          'animate mt-8 max-w-none md:min-w-[45ch] overflow-x-hidden',
+          'animate mt-8 max-w-none overflow-x-hidden',
           config.integ.typography.class
         )}
       >
@@ -75,3 +75,18 @@ const socialImage = heroImage?.src ?? config.socialCard
 
   <BackToTop header='content-header' content='content' />
 </PageLayout>
+
+<style>
+  @container page (width < 48rem) {
+    main {
+      display: block;
+    }
+    @media (min-width: 768px) {
+      main > :global(toc-heading) {
+        display: block;
+        position: static;
+        margin-bottom: 1.5rem;
+      }
+    }
+  }
+</style>

@@ -44,7 +44,7 @@ const { meta, highlightColor, back = '/', ...props } = Astro.props
       <div
         id='content'
         class={cn(
-          'max-w-none animate mt-8 md:min-w-[45ch] overflow-x-hidden',
+          'max-w-none animate mt-8 overflow-x-hidden',
           integ.typography.class
         )}
       >
@@ -55,7 +55,7 @@ const { meta, highlightColor, back = '/', ...props } = Astro.props
 
   <div class='bottom mt-6 items-start gap-x-10 md:flex'>
     {/* Bottom */}
-    <div class='flex-1 text-muted-foreground md:min-w-[50ch]'>
+    <div class='flex-1 text-muted-foreground min-w-0'>
       <slot name='bottom' />
     </div>
     <div class='min-w-48 basis-60'>
@@ -84,12 +84,12 @@ const { meta, highlightColor, back = '/', ...props } = Astro.props
   const sidebarButton = document.getElementById('sidebar-btn')
   const sidebar = document.getElementById('sidebar')
   const sidebarShade = document.getElementById('sidebar-shade')
-  const desktop = matchMedia('(min-width: 768px)')
+  const hasDrawer = () => !!sidebarButton?.getClientRects().length
   // Bumped on every open or close so a pending close cannot hide a reopened drawer
   let generation = 0
 
   function openSidebar(keyboard: boolean) {
-    if (!sidebar || !sidebarShade || desktop.matches) return
+    if (!sidebar || !sidebarShade || !hasDrawer()) return
     generation++
     sidebar.classList.remove('closing')
     sidebarShade.classList.remove('closing')
@@ -129,7 +129,12 @@ const { meta, highlightColor, back = '/', ...props } = Astro.props
       closeSidebar()
     else openSidebar(event.detail === 0)
   })
-  desktop.addEventListener('change', () => closeSidebar(false))
+  // The breakpoint also moves when the reader increases the font size.
+  if (sidebarButton) {
+    new ResizeObserver(() => {
+      if (!hasDrawer()) closeSidebar(false)
+    }).observe(sidebarButton)
+  }
   document.addEventListener('focusin', (event) => {
     if (
       sidebar?.classList.contains('show') &&
@@ -152,12 +157,17 @@ const { meta, highlightColor, back = '/', ...props } = Astro.props
   document.addEventListener('rd:before-language-change', () => closeSidebar(false))
 </script>
 <style>
-  @media (min-width: 768px) {
-    #sidebar-shade {
-      display: none !important;
+  @container page (width < 48rem) or (width < 768px) {
+    main,
+    .bottom {
+      display: block;
     }
-  }
-  @media (width < 768px) {
+    .bottom > div {
+      min-width: 0;
+    }
+    #sidebar-btn {
+      display: flex;
+    }
     aside.show {
       display: block !important;
       opacity: 1;
@@ -200,6 +210,12 @@ const { meta, highlightColor, back = '/', ...props } = Astro.props
       }
     }
     aside {
+      display: none;
+      position: fixed;
+      border: 1px solid hsl(var(--border));
+      border-radius: var(--radius);
+      background-color: hsl(var(--muted));
+      padding-inline: 1rem;
       animation: 300ms fade-in-side !important;
       animation-fill-mode: forwards;
       right: 0;
@@ -226,7 +242,7 @@ const { meta, highlightColor, back = '/', ...props } = Astro.props
       animation: 200ms ease-in fade-out forwards;
     }
   }
-  @media (width < 768px) and (prefers-reduced-motion: reduce) {
+  @media (prefers-reduced-motion: reduce) {
     aside,
     #sidebar-shade {
       animation: none !important;

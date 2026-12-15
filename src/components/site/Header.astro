@@ -51,6 +51,83 @@ const localizedConfig = {
   [data-language-switch][data-locale='zh-CN'] .language-glyph-zh {
     transform: translate(-10px, -8px);
   }
+  /* Container units follow the reader's font size and the sticky header's inset. */
+  .rd-header {
+    container: navigation / inline-size;
+    flex-wrap: wrap;
+    row-gap: 0.25rem;
+  }
+  .rd-header > div {
+    margin-inline-start: auto;
+  }
+  .rd-header #headerExpandContent {
+    top: max(100%, 3rem);
+  }
+  .rd-header[data-show='false']:not(.expanded):not(:focus-within) {
+    transform: translateY(calc(-100% - 2rem));
+  }
+  .rd-header.expanded {
+    /* Keep short menus above the floating table of contents and back-to-top controls. */
+    z-index: 51;
+  }
+  @media (max-height: 380px) {
+    .rd-header.expanded {
+      top: 0.25rem;
+    }
+  }
+  .rd-header #headerExpandContent a:focus-visible {
+    outline-offset: -3px;
+  }
+  @container navigation (width < 19rem) {
+    .rd-header #headerExpandContent::after {
+      /* The brand and controls can occupy separate lines. */
+      top: -8rem;
+    }
+    .rd-header [data-rd-header-controls] {
+      column-gap: 0.25rem;
+    }
+  }
+  @container navigation (width < 35.6rem) {
+    .rd-header #toggleMenu {
+      display: inline-flex;
+    }
+    .rd-header.not-top #headerExpandContent {
+      padding-block: 0;
+    }
+    .rd-header.expanded #headerExpandContent {
+      /* Leave space for one full link even on short landscape screens. */
+      max-height: max(2.5rem + 2px, 100dvh - max(100%, 3rem) - 1.625rem);
+    }
+    .rd-header.expanded #headerExpandContent > div {
+      min-height: 0;
+      justify-content: flex-start;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+    /* At desktop viewport widths the theme otherwise forces a single row. */
+    @media (min-width: 640px) {
+      .rd-header #headerExpandContent {
+        position: absolute;
+        border-radius: var(--radius);
+        background-color: hsl(var(--background));
+        border-color: hsl(var(--border));
+        padding-inline: 0.75rem;
+      }
+      .rd-header:not(.expanded) #headerExpandContent {
+        display: none;
+      }
+      .rd-header #headerExpandContent > div {
+        flex-direction: column;
+      }
+      .rd-header #headerExpandContent > div > * {
+        width: 100%;
+        padding-inline: 0;
+      }
+    }
+    .rd-header #headerExpandContent a {
+      padding-inline-end: max(0.375rem, 7px);
+    }
+  }
   @media (max-width: 360px) {
     .rd-header [data-rd-header-controls] {
       column-gap: 0.25rem;
@@ -70,6 +147,20 @@ const localizedConfig = {
 </style>
 
 <script>
+  // The shared header focuses the first link with preventScroll. Clear any
+  // previous menu scroll position after the toggle has expanded the drawer.
+  document.addEventListener('click', (event) => {
+    if (
+      !(
+        event.target instanceof Element && event.target.closest('#toggleMenu[aria-expanded="true"]')
+      )
+    ) {
+      return
+    }
+    const menu = document.querySelector<HTMLElement>('#headerExpandContent > div')
+    if (menu) menu.scrollTop = 0
+  })
+
   const toggle = document.querySelector<HTMLAnchorElement>('[data-language-switch]')
   toggle?.addEventListener('click', () => {
     if (!toggle.href) {

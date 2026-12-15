@@ -39,6 +39,16 @@ html.dark {
   color-scheme: dark;
 }
 
+/* Reflow content columns with the effective text size. */
+body {
+  container: page / inline-size;
+}
+main,
+.bottom,
+footer {
+  overflow-wrap: anywhere;
+}
+
 /* Global */
 a {
   transition: color 0.2s ease;

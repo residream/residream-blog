@@ -56,7 +56,7 @@ if (!images[imagePath])
       </div>
     </section>
 
-    <div id='content' class='animate flex flex-col gap-y-10 md:w-4/5 lg:w-5/6'>
+    <div id='content' class='animate flex max-w-full flex-col gap-y-10 md:w-4/5 lg:w-5/6'>
       <Section title='About'>
         <p class='text-muted-foreground'>Undergraduate / Developer</p>
         <p class='text-muted-foreground'>
@@ -108,7 +108,7 @@ if (!images[imagePath])
       </Section>
 
       <Section title='Website List'>
-        <div class='grid grid-cols-1 gap-3 sm:grid-cols-2'>
+        <div class='websites grid grid-cols-1 gap-3 sm:grid-cols-2'>
           <ProjectCard
             href={locale === 'en' ? '/en' : 'https://residream.com'}
             heading='Residream の blog'
@@ -168,3 +168,20 @@ if (!images[imagePath])
     <Quote class='mt-12' />
   </main>
 </PageLayout>
+
+<style>
+  @container page (width < 48rem) {
+    #content {
+      width: 100%;
+    }
+    #content > :global(section) {
+      flex-direction: column;
+      row-gap: 1.25rem;
+    }
+  }
+  @container page (width < 40rem) {
+    .websites {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>
