@@ -16,6 +16,12 @@ const headings = [
 const locale = getLocale(Astro.url)
 const { friends } = links
 const linksConf = config.integ.links
+const copyLabels: Record<string, string> = {
+  Name: uiText('links.apply.copy.name', '复制名称', locale),
+  Desc: uiText('links.apply.copy.description', '复制简介', locale),
+  Link: uiText('links.apply.copy.link', '复制链接', locale),
+  Avatar: uiText('links.apply.copy.avatar', '复制头像地址', locale)
+}
 const linkEditPage = 'https://github.com/residream/residream-blog/blob/main/public/links.json'
 ---
 
@@ -50,7 +56,7 @@ const linkEditPage = 'https://github.com/residream/residream-blog/blob/main/publ
           <button
             type='button'
             data-copy-text={val}
-            aria-label={locale === 'en' ? `Copy ${name}` : `复制${name}`}
+            aria-label={copyLabels[name] ?? name}
             class='min-w-0 cursor-pointer text-start focus-visible:outline-primary'
           >
             <samp>{val}</samp>
