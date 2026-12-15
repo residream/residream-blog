@@ -110,12 +110,19 @@ const { class: className } = Astro.props
           path,
           selector: typeof pageview === 'string' ? pageview : undefined
         })
-      if (comment)
+      if (comment) {
+        const requestedAt = String(Date.now())
+        for (const source of document.querySelectorAll<HTMLElement>(
+          '[data-page-count="comments"] [data-count-source]'
+        )) {
+          if (source.dataset.path === path) source.dataset.countRequestedAt = requestedAt
+        }
         commentCount({
           serverURL,
           path,
           selector: typeof comment === 'string' ? comment : undefined
         })
+      }
       if (linksToComment()) {
         void this.initialize()
         return

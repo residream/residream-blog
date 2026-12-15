@@ -17,6 +17,7 @@ export async function recordPageview({
 
     const base = serverURL.replace(/\/+$/, '')
     const lang = encodeURIComponent(navigator.language)
+    const requestedAt = Date.now()
     const response = await fetch(`${base}/api/article?lang=${lang}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -30,6 +31,7 @@ export async function recordPageview({
 
     for (const target of targets) {
       if (!target.isConnected || (target.dataset.path && target.dataset.path !== path)) continue
+      target.dataset.countRequestedAt = String(requestedAt)
       target.textContent = String(count)
     }
   } catch {
