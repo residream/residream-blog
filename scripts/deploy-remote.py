@@ -61,6 +61,33 @@ def copy_tree(source, target):
     )
 
 
+def replace_asset(source, target, digest):
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix=".asset-", dir=target.parent)
+    os.close(fd)
+    temporary = Path(temporary)
+    try:
+        shutil.copyfile(source, temporary)
+        if file_digest(temporary) != digest:
+            raise RuntimeError(f"资源校验失败：{target.name}")
+        temporary.chmod(0o644)
+        os.replace(temporary, target)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def stage_search(source, target, before, after):
+    # Keep the old entry usable until every new dependency is in place.
+    # The following full sync removes obsolete fragments, including withdrawn content.
+    entry = "pagefind/pagefind-entry.json"
+    if entry not in after:
+        return
+    assets = [name for name in after if name.startswith(("pagefind/", "scripts/search/"))]
+    for name in sorted(assets, key=lambda name: name == entry):
+        if before.get(name) != after[name]:
+            replace_asset(source / name, target / name, after[name])
+
+
 def normalize(root):
     for file in [root, *root.rglob("*")]:
         if file.is_symlink():
@@ -164,19 +191,8 @@ class Deployment:
             if not name.startswith("_astro/"):
                 continue
             target = self.assets / name
-            target.parent.mkdir(parents=True, exist_ok=True)
             if cached.get(name) != digest:
-                fd, temporary = tempfile.mkstemp(prefix=".asset-", dir=target.parent)
-                os.close(fd)
-                temporary = Path(temporary)
-                try:
-                    shutil.copyfile(source / name, temporary)
-                    if file_digest(temporary) != digest:
-                        raise RuntimeError(f"旧资源备份校验失败：{name}")
-                    temporary.chmod(0o644)
-                    os.replace(temporary, target)
-                finally:
-                    temporary.unlink(missing_ok=True)
+                replace_asset(source / name, target, digest)
             os.utime(target, None)
 
     def prune_assets(self):
@@ -198,9 +214,11 @@ class Deployment:
             self.retain_assets(self.root)
         except Exception as error:
             print(f"  注意：未能保留本次发布的资源，继续恢复页面：{error}", file=sys.stderr, flush=True)
+        expected = inventory(source)
+        stage_search(source, self.root, inventory(self.root), expected)
         copy_tree(source, self.root)
         normalize(self.root)
-        if inventory(source) != inventory(self.root):
+        if expected != inventory(self.root):
             raise RuntimeError("恢复后的文件校验失败，备份和中断标记均已保留")
         self.journal.unlink()
         shutil.rmtree(self.state / "rollback-backup", ignore_errors=True)
@@ -239,6 +257,7 @@ class Deployment:
         self.enqueue(paths, after.keys() - before.keys())
         atomic_json(self.journal, {"backup": "rollback" if rollback else "previous"})
         try:
+            stage_search(source, self.root, before, after)
             copy_tree(source, self.root)
             normalize(self.root)
             if inventory(self.root) != after:
