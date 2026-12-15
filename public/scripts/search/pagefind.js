@@ -1,42 +1,76 @@
-import { createInstance } from '../../pagefind/pagefind.js'
-
-export { createInstance }
-
-// Pagefind selects a language when the instance is created. Keep its index,
-// literal search hints and fragment cache together for the lifetime of this page.
+// Keep the active language, fragment cache and worker together. A failed
+// module import can be cached until navigation, so retry it at a new URL.
 const sessions = new Map()
-let generation = 0
 const pending = new Set()
-
 const language = () => document.documentElement.lang.toLowerCase()
 const primary = language()
+let generation = 0
+let reload = 0
+
+// Filters may need the entry, WASM and metadata before loading their own
+// chunks. Give each API call room for multiple 8s fetches, while keeping a
+// deadline on a stalled worker even if AbortSignal.timeout isn't available.
+const SEARCH_TIMEOUT = 25000
+function bounded(operation, timeoutMs = 8000) {
+  let timer
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error('Search timed out')), timeoutMs)
+  })
+  return Promise.race([operation, timeout]).finally(() => clearTimeout(timer))
+}
+
+const bundle = await bounded(import('../../pagefind/pagefind.js')).catch(() => null)
+export let createInstance = bundle?.createInstance
 
 function session() {
   const lang = language()
-  if (!sessions.has(lang)) sessions.set(lang, { lang, fragmentCache: new WeakMap() })
+  if (!sessions.has(lang)) sessions.set(lang, { lang, revision: 0 })
   return sessions.get(lang)
 }
 
-async function withIndex(run) {
-  const index = session()
+function start(scope) {
+  const index = { lang: scope.lang, fragmentCache: new WeakMap() }
+  scope.index = index
+  return index
+}
+
+async function withIndex(run, scope = session()) {
+  const index = scope.index ?? start(scope)
   if (!index.api) {
-    // Instances from one Pagefind module share a worker. Isolate the second
-    // language's WASM state, loading that module only when it is first used.
-    const create =
-      index.lang === primary
-        ? createInstance
-        : (await import('../../pagefind/pagefind.js?alternate')).createInstance
-    if (index.lang !== language() || sessions.get(index.lang) !== index) return
-    index.api ??= create(index.options)
+    if (!scope.create) {
+      if (scope.lang === primary && createInstance) scope.create = createInstance
+      else {
+        // The primary import above counts as the first attempt.
+        if (scope.lang === primary && !scope.retry) throw new Error('Search module unavailable')
+        const url = new URL('../../pagefind/pagefind.js', import.meta.url)
+        if (scope.lang !== primary) url.search = 'alternate'
+        if (scope.retry) url.searchParams.set('retry', String(++reload))
+        index.loading ??= bounded(import(url.href))
+        scope.create = (await index.loading).createInstance
+        if (scope.lang === primary) createInstance = scope.create
+      }
+    }
+    if (scope.lang !== language() || sessions.get(scope.lang) !== scope || index !== scope.index)
+      return
+    index.api ??= scope.create(scope.options)
   }
   return track(run(index))
 }
 
-function track(promise) {
+function track(operation) {
+  const promise = bounded(operation, SEARCH_TIMEOUT)
   pending.add(promise)
   const cleanup = () => pending.delete(promise)
   promise.then(cleanup, cleanup)
   return promise
+}
+
+async function discard(scope) {
+  const previous = scope.index
+  scope.index = undefined
+  scope.retry = true
+  if (previous?.api)
+    await bounded(Promise.resolve().then(() => previous.api.destroy()), 4500).catch(() => {})
 }
 
 export async function destroy() {
@@ -44,21 +78,31 @@ export async function destroy() {
   const previous = [...sessions.values()]
   sessions.clear()
   await Promise.allSettled([...pending])
-  await Promise.all(previous.map(({ api }) => api?.destroy()))
+  await Promise.all(previous.map(discard))
 }
 
-export async function options(value) {
-  const index = session()
-  if (index.api) return track(index.api.options(value))
-  index.options = value
+export async function options({ onSearchError, ...value }) {
+  const scope = session()
+  scope.onSearchError = onSearchError
+  scope.options = { ...scope.options, ...value }
+  if (scope.index?.api) return track(scope.index.api.options(value))
 }
 
 export const init = () => withIndex(({ api }) => api.init())
-export const filters = async () => (await withIndex(({ api }) => api.filters())) ?? {}
+const loadFilters = (index) => (index.filters ??= index.api.filters())
+export async function filters() {
+  const scope = session()
+  try {
+    return (await withIndex(loadFilters, scope)) ?? {}
+  } catch (error) {
+    // The UI requests filters speculatively. Search will check the same
+    // promise and retry the complete query, including its selected filters.
+    if (!scope.onSearchError) throw error
+    return {}
+  }
+}
 export const mergeIndex = (...args) => withIndex(({ api }) => api.mergeIndex(...args))
 export const debouncedSearch = (...args) => withIndex(({ api }) => api.debouncedSearch(...args))
-
-// The UI doesn't await speculative requests. Let search report any actual failure.
 export const preload = (...args) => withIndex(({ api }) => api.preload(...args)).catch(() => {})
 
 const escapeHtml = (text) =>
@@ -182,75 +226,118 @@ async function searchCurrent(index, term, options = {}) {
   const current = generation
   const original = await index.api.search(term, options)
   if (current !== generation || !term || !/\p{Script=Han}/u.test(term)) return original
-  try {
-    const hasFilters = Object.keys(options.filters ?? {}).length > 0
-    const unfiltered = hasFilters
-      ? await index.api.search(term, { ...options, filters: {} })
-      : original
-    const records = await loadDocuments(index, term, original, unfiltered)
-    const query = term.trim().toLocaleLowerCase()
-    const terms = /^".+"$/.test(query) ? [query.slice(1, -1)] : query.split(/\s+/)
-    const matches = records.filter(({ data }) =>
-      terms.every((word) => data.content.toLocaleLowerCase().includes(word))
-    )
-    const allIds = new Set([
-      ...unfiltered.results.map((r) => r.id),
-      ...matches.map((r) => r.entry.id)
-    ])
-    const allowed = hasFilters
-      ? new Set((await index.api.search(null, options)).results.map((r) => r.id))
-      : allIds
-    const results = new Map(original.results.map((entry) => [entry.id, entry]))
-    for (const record of matches) {
-      if (allowed.has(record.entry.id) && !results.has(record.entry.id)) {
-        results.set(record.entry.id, literalResult(record, terms))
-      }
+  const hasFilters = Object.keys(options.filters ?? {}).length > 0
+  const unfiltered = hasFilters
+    ? await index.api.search(term, { ...options, filters: {} })
+    : original
+  const records = await loadDocuments(index, term, original, unfiltered)
+  const query = term.trim().toLocaleLowerCase()
+  const terms = /^".+"$/.test(query) ? [query.slice(1, -1)] : query.split(/\s+/)
+  const matches = records.filter(({ data }) =>
+    terms.every((word) => data.content.toLocaleLowerCase().includes(word))
+  )
+  const allIds = new Set([
+    ...unfiltered.results.map((r) => r.id),
+    ...matches.map((r) => r.entry.id)
+  ])
+  const allowed = hasFilters
+    ? new Set((await index.api.search(null, options)).results.map((r) => r.id))
+    : allIds
+  const results = new Map(original.results.map((entry) => [entry.id, entry]))
+  for (const record of matches) {
+    if (allowed.has(record.entry.id) && !results.has(record.entry.id)) {
+      results.set(record.entry.id, literalResult(record, terms))
     }
-    const titleMatches = new Set(
-      records
-        .filter(({ data }) =>
-          terms.every((word) => (data.meta.title ?? '').toLocaleLowerCase().includes(word))
-        )
-        .map(({ entry }) => entry.id)
-    )
-    return {
-      ...original,
-      results: [...results.values()].sort(
-        (a, b) => Number(titleMatches.has(b.id)) - Number(titleMatches.has(a.id))
-      ),
-      unfilteredResultCount: allIds.size,
-      filters: countFilters(records.filter(({ entry }) => results.has(entry.id))),
-      totalFilters: countFilters(records.filter(({ entry }) => allIds.has(entry.id)))
-    }
-  } catch (error) {
-    console.warn('Chinese search fallback unavailable:', error)
-    return original
+  }
+  const titleMatches = new Set(
+    records
+      .filter(({ data }) =>
+        terms.every((word) => (data.meta.title ?? '').toLocaleLowerCase().includes(word))
+      )
+      .map(({ entry }) => entry.id)
+  )
+  return {
+    ...original,
+    results: [...results.values()].sort(
+      (a, b) => Number(titleMatches.has(b.id)) - Number(titleMatches.has(a.id))
+    ),
+    unfilteredResultCount: allIds.size,
+    filters: countFilters(records.filter(({ entry }) => results.has(entry.id))),
+    totalFilters: countFilters(records.filter(({ entry }) => allIds.has(entry.id)))
   }
 }
 
+const empty = () => ({ results: [], unfilteredResultCount: 0, filters: {}, totalFilters: {} })
+const unavailable = () => ({
+  url: '#',
+  meta: { title: '' },
+  content: '',
+  excerpt: '',
+  sub_results: [],
+  anchors: [],
+  filters: {},
+  word_count: 0
+})
+
 export async function search(term, options = {}) {
+  const scope = session()
+  const revision = ++scope.revision
   const current = generation
-  const result = await withIndex((index) => searchCurrent(index, term, options))
-  if (!result || current !== generation)
-    return { results: [], unfilteredResultCount: 0, filters: {}, totalFilters: {} }
+  const active = () => current === generation && scope.revision === revision
+  const run = () =>
+    withIndex(async (index) => {
+      if (scope.onSearchError) await loadFilters(index)
+      return searchCurrent(index, term, options)
+    }, scope)
+
+  // A page can render several result fragments in parallel. All failures
+  // share one retry, including failures after the result list was returned.
+  let recovery
+  const recover = () => {
+    if (!active() || scope.lang !== language()) return
+    return (recovery ??= discard(scope).then(() => (active() ? run() : undefined)))
+  }
+  let failed = false
+  const fail = (error) => {
+    if (!active() || failed) return
+    if (!scope.onSearchError) throw error
+    failed = true
+    // A manual retry must not spend its first attempt waiting for a known
+    // broken index. Several parallel fragments may report the same outage.
+    void discard(scope)
+    scope.onSearchError(term)
+  }
+
+  let result
+  try {
+    result = await run().catch(recover)
+  } catch (error) {
+    fail(error)
+    return empty()
+  }
+  if (!result || current !== generation) return empty()
+  const retried = !!recovery
   return {
     ...result,
     results: result.results.map((entry) => ({
       ...entry,
-      data: () => {
-        // A destroyed UI may finish rendering an old result after the locale changes.
-        if (current !== generation)
-          return Promise.resolve({
-            url: '#',
-            meta: { title: '' },
-            content: '',
-            excerpt: '',
-            sub_results: [],
-            anchors: [],
-            filters: {},
-            word_count: 0
-          })
-        return track(entry.data())
+      data: async () => {
+        if (current !== generation) return unavailable()
+        try {
+          return await track(entry.data())
+        } catch (error) {
+          if (!retried) {
+            try {
+              const fresh = await recover()
+              const match = fresh?.results.find((row) => row.id === entry.id)
+              if (match) return await track(match.data())
+            } catch (retryError) {
+              error = retryError
+            }
+          }
+          fail(error)
+          return unavailable()
+        }
       }
     }))
   }

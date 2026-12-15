@@ -179,3 +179,188 @@ test('disposal discards pending results and failed preloads do not hide search e
   await api.preload('test')
   await assert.rejects(api.search('test'), /search failed/)
 })
+
+test('a lost fragment retries once without losing the literal query or selected filters', async (t) => {
+  const { api, stub } = await example(t)
+  const failures = []
+  let instances = 0
+  let closed = 0
+  const searches = []
+  stub.createInstance = (options) => {
+    assert.equal('onSearchError' in options, false)
+    const first = ++instances === 1
+    return {
+      async filters() {
+        return {}
+      },
+      async destroy() {
+        closed++
+      },
+      async search(term, options) {
+        if (term) searches.push([term, options.filters])
+        const result = await stub.search(term, options)
+        if (!first || term !== null) return result
+        return {
+          results: result.results.map((entry) => ({
+            ...entry,
+            async data() {
+              throw new Error('fragment unavailable')
+            }
+          }))
+        }
+      }
+    }
+  }
+  const filters = { kind: ['post'] }
+  await api.options({ onSearchError: (term) => failures.push(term) })
+  assert.deepEqual(ids(await api.search('云剪贴板', { filters })), ['zh-cn_0'])
+  assert.deepEqual(
+    searches.filter(([, value]) => value === filters),
+    [
+      ['云剪贴板', filters],
+      ['云剪贴板', filters]
+    ]
+  )
+  assert.deepEqual(failures, [])
+  assert.equal(instances, 2)
+  await api.destroy()
+  assert.equal(closed, 2)
+})
+
+test('a failed search terminates, and a genuine empty result stays empty', async (t) => {
+  const { api, stub } = await example(t)
+  const errors = []
+  let attempts = 0
+  stub.filters = async () => ({})
+  stub.search = async () => {
+    if (++attempts < 3) throw new Error('missing index')
+    return { results: [] }
+  }
+  await api.options({ onSearchError: (term) => errors.push(term) })
+  assert.deepEqual(ids(await api.search('Cloud')), [])
+  assert.equal(attempts, 2)
+  assert.deepEqual(errors, ['Cloud'])
+  assert.deepEqual(ids(await api.search('no match')), [])
+  assert.equal(attempts, 3)
+  assert.deepEqual(errors, ['Cloud'])
+  await api.destroy()
+})
+
+test('manual retry uses a fresh index after a persistent outage', async (t) => {
+  const { api, stub } = await example(t)
+  const failures = []
+  const destroyed = []
+  let created = 0
+  stub.createInstance = () => {
+    const id = ++created
+    return {
+      async filters() {
+        return {}
+      },
+      async search() {
+        return {
+          results: [1, 2].map((row) => ({
+            id: row,
+            async data() {
+              if (id < 3) throw new Error('missing fragment')
+              return row
+            }
+          }))
+        }
+      },
+      async destroy() {
+        destroyed.push(id)
+      }
+    }
+  }
+  await api.options({ onSearchError: (term) => failures.push(term) })
+  const results = async () => {
+    const { results } = await api.search('test')
+    return Promise.all(results.map((entry) => entry.data()))
+  }
+  await results()
+  assert.deepEqual(failures, ['test'])
+  assert.deepEqual(destroyed, [1, 2])
+  assert.equal(created, 2)
+  assert.deepEqual(await results(), [1, 2])
+  assert.equal(created, 3)
+  await api.destroy()
+  assert.deepEqual(destroyed, [1, 2, 3])
+})
+
+test('concurrent missing result data uses one replacement index', async (t) => {
+  const { api, stub } = await example(t)
+  let count = 0
+  stub.createInstance = () => {
+    const id = ++count
+    return {
+      async search() {
+        return {
+          results: [1, 2, 3].map((n) => ({
+            id: n,
+            async data() {
+              if (id === 1) throw new Error('missing fragment')
+              return n
+            }
+          }))
+        }
+      },
+      async destroy() {}
+    }
+  }
+  const { results } = await api.search('Cloud')
+  assert.deepEqual(await Promise.all(results.map((e) => e.data())), [1, 2, 3])
+  assert.equal(count, 2)
+  await api.destroy()
+})
+
+test('a delayed failure cannot disturb a more recent search', async (t) => {
+  const { api, stub } = await example(t)
+  const gate = Promise.withResolvers()
+  const started = Promise.withResolvers()
+  const errors = []
+  const search = stub.search
+  stub.filters = async () => ({})
+  stub.search = (term, opts) => {
+    if (term !== 'previous') return search(term, opts)
+    started.resolve()
+    return gate.promise
+  }
+  await api.options({ onSearchError: (term) => errors.push(term) })
+  const pending = api.search('previous')
+  await started.promise
+  assert.deepEqual(ids(await api.search('题')), ['zh-cn_0', 'zh-cn_1', 'zh-cn_2'])
+  gate.reject(new Error('late failure'))
+  assert.deepEqual(ids(await pending), [])
+  assert.deepEqual(errors, [])
+  await api.destroy()
+})
+
+test('slow filters and result fragments within the fetch deadline stay on one index', async (t) => {
+  const { api, stub } = await example(t)
+  const filters = Promise.withResolvers()
+  const fragment = Promise.withResolvers()
+  const failures = []
+  let created = 0
+  stub.createInstance = () => {
+    created++
+    return stub
+  }
+  stub.filters = () => filters.promise
+  stub.search = async () => ({ results: [{ id: 'sample', data: () => fragment.promise }] })
+  await api.options({ onSearchError: (term) => failures.push(term) })
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const choices = api.filters()
+  const query = api.search('Cloud')
+  t.mock.timers.tick(4900)
+  filters.resolve({ tag: { example: 1 } })
+  const result = await query
+  assert.deepEqual(await choices, { tag: { example: 1 } })
+  const data = result.results[0].data()
+  t.mock.timers.tick(4900)
+  fragment.resolve({ url: '/test' })
+  assert.deepEqual(await data, { url: '/test' })
+  assert.equal(created, 1)
+  assert.deepEqual(failures, [])
+  await api.destroy()
+})

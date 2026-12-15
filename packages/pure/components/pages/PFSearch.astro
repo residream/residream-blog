@@ -10,33 +10,104 @@ import '@pagefind/default-ui/css/ui.css'
           You are in Dev mode, the search is disabled.
         </div>
       ) : (
-        <div id='site-search' />
+        <Fragment>
+          <div id='site-search' />
+          <div role='status' data-pagefind-ignore>
+            <button
+              type='button'
+              class='mt-3 cursor-pointer rounded-lg border bg-muted px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-card'
+              data-search-retry
+              hidden
+            />
+          </div>
+        </Fragment>
       )
     }
   </aside>
 </site-search>
 
 <script>
+  // @ts-expect-error — Missing types for @pagefind/default-ui package.
+  import { PagefindUI } from '@pagefind/default-ui'
+
   const formatURL = (path: string) => path.replace(/(.)\/(#.*)?$/, '$1$2')
   type SearchUI = { destroy(): void; triggerSearch(term: string): void }
 
+  const adapter = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/scripts/search/`
+  // The UI assumes its dynamic import succeeds. Confirm it before mounting;
+  // it appends "pagefind.js" to this prefix on its first interaction.
+  async function loadAdapter(retry = false): Promise<string> {
+    const path = retry ? `${adapter}pagefind.js?retry=${Date.now()}&file=` : adapter
+    let timer: number | undefined
+    try {
+      await Promise.race([
+        import(/* @vite-ignore */ `${path}pagefind.js`),
+        new Promise((_, reject) => {
+          timer = window.setTimeout(reject, 6000)
+        })
+      ])
+      return path
+    } catch (error) {
+      if (retry) throw error
+      return loadAdapter(true)
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
   class SiteSearch extends HTMLElement {
     views = new Map<string, { element: HTMLElement; ui: SearchUI }>()
-    factory?: new (options: Record<string, unknown>) => SearchUI
     revision = 0
+    bundle?: Promise<string>
+
+    report(failed: boolean) {
+      const button = this.querySelector<HTMLButtonElement>('[data-search-retry]')
+      if (!button) return
+      if (failed) {
+        button.textContent =
+          document.documentElement.lang === 'en'
+            ? 'Search failed. Try again.'
+            : '搜索加载失败，点击重试'
+      }
+      button.hidden = !failed
+    }
+
+    retry = async () => {
+      const input = this.querySelector<HTMLInputElement>('#site-search input[type="text"]')
+      this.report(false)
+      if (!input) {
+        await this.initialize()
+        this.querySelector<HTMLInputElement>('#site-search input')?.focus()
+        return
+      }
+      // Resubmit through Pagefind so the current filter checkboxes stay selected.
+      const term = input.value
+      input.value = ''
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      await Promise.resolve()
+      if (!input.isConnected || input.value) return
+      input.value = term
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      input.focus({ preventScroll: true })
+    }
 
     initialize = async () => {
       if (import.meta.env.DEV) return
       const revision = ++this.revision
-      if (!this.factory) {
-        // @ts-expect-error — Missing types for @pagefind/default-ui package.
-        const { PagefindUI } = await import('@pagefind/default-ui')
-        this.factory = PagefindUI
+      let bundlePath: string
+      try {
+        bundlePath = await (this.bundle ??= loadAdapter())
+      } catch {
+        if (this.isConnected && revision === this.revision) {
+          this.bundle = undefined
+          this.report(true)
+        }
+        return
       }
       if (!this.isConnected || revision !== this.revision) return
       const root = this.querySelector<HTMLElement>('#site-search')
-      const PagefindUI = this.factory
-      if (!root || !PagefindUI) return
+      if (!root) return
+      this.report(false)
       const lang = document.documentElement.lang
       const input = root.querySelector('input')
       const query = input?.value || ''
@@ -50,12 +121,50 @@ import '@pagefind/default-ui/css/ui.css'
       const cached = this.views.get(lang)
       const element = cached?.element ?? document.createElement('div')
       root.replaceChildren(element)
+      const clearFailure = () => {
+        element.removeAttribute('data-search-failed')
+        if (element.isConnected) this.report(false)
+      }
+      if (!cached) {
+        // Pagefind clears its own input without emitting an input event.
+        // While a new term is debouncing, keep the previous empty state hidden.
+        const dismiss = () => {
+          if (element.isConnected) this.report(false)
+        }
+        element.addEventListener('input', dismiss)
+        element.addEventListener('keydown', (event) => {
+          if (
+            event.key === 'Escape' &&
+            event.target instanceof HTMLInputElement &&
+            event.target.type === 'text'
+          )
+            dismiss()
+        })
+        element.addEventListener('click', (event) => {
+          if (
+            event.target instanceof Element &&
+            event.target.closest('.pagefind-ui__search-clear')
+          ) {
+            dismiss()
+          }
+        })
+      }
+      clearFailure()
       const ui =
         cached?.ui ??
         new PagefindUI({
           element,
           baseUrl: import.meta.env.BASE_URL,
-          bundlePath: `${import.meta.env.BASE_URL.replace(/\/$/, '')}/scripts/search/`,
+          bundlePath,
+          processTerm: (term: string) => {
+            clearFailure()
+            return term
+          },
+          onSearchError: (term: string) => {
+            if (!element.isConnected || element.querySelector('input')?.value !== term) return
+            element.setAttribute('data-search-failed', '')
+            this.report(true)
+          },
           showImages: false,
           showSubResults: true,
           processResult: (result: { url: string; sub_results: Array<{ url: string }> }) => {
@@ -71,6 +180,7 @@ import '@pagefind/default-ui/css/ui.css'
     }
 
     connectedCallback() {
+      this.querySelector('[data-search-retry]')?.addEventListener('click', this.retry)
       document.addEventListener('rd:language-change', this.initialize)
       if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', this.initialize, { once: true })
@@ -79,6 +189,7 @@ import '@pagefind/default-ui/css/ui.css'
 
     disconnectedCallback() {
       this.revision++
+      this.querySelector('[data-search-retry]')?.removeEventListener('click', this.retry)
       document.removeEventListener('DOMContentLoaded', this.initialize)
       document.removeEventListener('rd:language-change', this.initialize)
       for (const { ui } of this.views.values()) ui.destroy()
@@ -89,6 +200,9 @@ import '@pagefind/default-ui/css/ui.css'
 </script>
 
 <style>
+  #site-search :global([data-search-failed] .pagefind-ui__results-area) {
+    display: none;
+  }
   #site-search {
     --pagefind-ui-scale: 0.8;
     --pagefind-ui-primary: hsl(var(--primary) / var(--un-bg-opacity, 1));
