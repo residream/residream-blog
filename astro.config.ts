@@ -7,6 +7,7 @@ import remarkMath from 'remark-math'
 import satoshiFonts from './src/assets/satoshi-fonts.ts'
 // Local integrations
 import rehypeAutolinkHeadings from './src/plugins/rehype-auto-link-headings.ts'
+import { routeStyles } from './src/plugins/route-styles.ts'
 // Shiki
 import {
   addCollapse,
@@ -138,7 +139,8 @@ export default defineConfig({
     // astro-pure will automatically add sitemap, mdx & unocss
     // sitemap(),
     // mdx(),
-    AstroPureIntegration(config)
+    AstroPureIntegration(config),
+    routeStyles
   ],
 
   // [Experimental]
