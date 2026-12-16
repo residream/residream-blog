@@ -43,6 +43,8 @@ if (!images[imagePath])
 >
   <Image
     src={images[imagePath]()}
+    widths={[512, 960, 1200]}
+    sizes='(min-width: 40rem) 28rem, 100vw'
     alt={altText ?? heading}
     class='absolute w-full h-full object-cover opacity-85 transition-opacity duration-300 group-hover:opacity-100 dark:opacity-70'
     loading='lazy'
