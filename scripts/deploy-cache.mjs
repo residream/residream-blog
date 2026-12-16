@@ -17,6 +17,7 @@ export function purgeUrls(host, batches) {
     const encoded = name.split('/').map(encodeURIComponent).join('/')
     urls.add(`https://${host}/${encoded}`)
     if (name === 'index.html') urls.add(`https://${host}/`)
+    else if (name === '404.html') urls.add(`https://${host}/404`)
     else if (name.endsWith('/index.html')) {
       const base = `https://${host}/${encoded.slice(0, -11)}`
       urls.add(base)

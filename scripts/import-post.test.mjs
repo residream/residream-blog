@@ -485,6 +485,7 @@ test('cache targets cover both languages, deleted pages, encoded assets and page
         'about/index.html',
         'en/about/index.html',
         'removed/index.html',
+        '404.html',
         'images/中文 #1.png',
         'rss.xml',
         'about/index.html'
@@ -499,6 +500,8 @@ test('cache targets cover both languages, deleted pages, encoded assets and page
     '/about/index.html',
     '/en/about',
     '/removed',
+    '/404',
+    '/404.html',
     '/rss.xml',
     '/images/%E4%B8%AD%E6%96%87%20%231.png'
   ]) {
