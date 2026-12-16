@@ -4,6 +4,7 @@ import type { InferEntrySchema } from 'astro:content'
 
 import { getLocale, localePath } from '@/utils/i18n'
 
+import { coverSources } from '../../utils/cover-image'
 import { FormattedDate, Icon } from '../user'
 
 interface Props {
@@ -16,6 +17,7 @@ const {
   remarkPluginFrontmatter
 } = Astro.props
 
+const sources = heroImage && coverSources(heroImage.src.width)
 const dateTimeOptions: Intl.DateTimeFormatOptions = {
   month: 'short'
 }
@@ -32,6 +34,7 @@ const dateTimeOptions: Intl.DateTimeFormatOptions = {
         loading='eager'
         style={heroImage.color ? `background-color:${heroImage.color}` : undefined}
         {...heroImage}
+        {...sources}
       />
       <Image
         alt='Blur image'
@@ -40,6 +43,7 @@ const dateTimeOptions: Intl.DateTimeFormatOptions = {
         id='blurImage'
         class='absolute end-0 top-4 z-0 mt-0 h-full max-w-[65ch] rounded-3xl opacity-60 transition-opacity duration-300'
         {...heroImage}
+        {...sources}
       />
     </div>
   )
