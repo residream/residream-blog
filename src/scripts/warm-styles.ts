@@ -37,6 +37,24 @@ function setup() {
     files(group).forEach(prefetchStyle)
   }
 
+  // Only the home page warms the single style used by both pages and articles.
+  if (
+    /^\/(?:en\/?)?$/.test(location.pathname) &&
+    HTMLScriptElement.supports?.('speculationrules') &&
+    'requestIdleCallback' in window
+  ) {
+    const common = files('page').filter((href) => files('post').includes(href))
+    if (common.length === 1)
+      window.addEventListener(
+        'load',
+        () =>
+          window.requestIdleCallback(() => {
+            if (!document.hidden && canPrefetch('early')) prefetchStyle(common[0])
+          }),
+        { once: true }
+      )
+  }
+
   // Skip passing pointers and touch-generated focus. A direct mouse click need not wait.
   let pending: number | undefined
   function consider(event: PointerEvent | FocusEvent) {
