@@ -264,7 +264,11 @@ for (const name of ['pointerover', 'focusin', 'pointerdown']) {
 }
 const preloadOnIdle = () => {
   if ('requestIdleCallback' in window) window.requestIdleCallback(prefetch, { timeout: 3000 })
-  else setTimeout(prefetch, 1000)
+  else {
+    // WebKit can start navigating before pagehide cancels an idle translation request.
+    const timer = setTimeout(prefetch, 1000)
+    window.navigation?.addEventListener('navigate', () => clearTimeout(timer), { once: true })
+  }
 }
 if (document.readyState === 'complete') preloadOnIdle()
 else window.addEventListener('load', preloadOnIdle, { once: true })
