@@ -12,6 +12,7 @@ spec.loader.exec_module(deployment)
 
 ENTRY = "pagefind/pagefind-entry.json"
 SCRIPT = "scripts/search/pagefind.js"
+BUNDLE = "_astro/search-0123456789abcdef0123/engine.js"
 
 
 class SearchStagingTest(unittest.TestCase):
@@ -20,7 +21,7 @@ class SearchStagingTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.live, self.upload, self.backup = [Path(tmp.name) / d for d in ("live", "upload", "backup")]
         for folder, version in [(self.live, "old"), (self.backup, "old"), (self.upload, "new")]:
-            for path in (ENTRY, SCRIPT, "pagefind/fragment/" + version, "index.html"):
+            for path in (ENTRY, SCRIPT, BUNDLE, "pagefind/fragment/" + version, "index.html"):
                 target = folder / path
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text(version)
@@ -48,6 +49,7 @@ class SearchStagingTest(unittest.TestCase):
                 self.stage(source)
             self.assertEqual(writes[-1], ENTRY)
             self.assertIn(SCRIPT, writes)
+            self.assertIn(BUNDLE, writes)
             self.assertNotIn("pagefind/pagefind.js", writes)
             self.assertEqual((self.live / ENTRY).read_bytes(), (source / ENTRY).read_bytes())
             self.assertEqual((self.live / "index.html").read_text(), "old")
@@ -55,7 +57,7 @@ class SearchStagingTest(unittest.TestCase):
             self.assertTrue((self.live / "pagefind/fragment/old").is_file())
 
     def test_corrupt_upload_cannot_switch_the_entry(self):
-        for path in ("pagefind/fragment/new", SCRIPT, ENTRY):
+        for path in ("pagefind/fragment/new", SCRIPT, BUNDLE, ENTRY):
             with self.subTest(path=path):
                 manifest = deployment.inventory(self.upload)
                 (self.upload / path).write_text("damaged")

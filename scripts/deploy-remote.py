@@ -82,7 +82,10 @@ def stage_search(source, target, before, after):
     entry = "pagefind/pagefind-entry.json"
     if entry not in after:
         return
-    assets = [name for name in after if name.startswith(("pagefind/", "scripts/search/"))]
+    assets = [
+        name for name in after
+        if name.startswith(("pagefind/", "scripts/search/", "_astro/search-"))
+    ]
     for name in sorted(assets, key=lambda name: name == entry):
         if before.get(name) != after[name]:
             replace_asset(source / name, target / name, after[name])

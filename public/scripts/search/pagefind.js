@@ -19,7 +19,8 @@ function bounded(operation, timeoutMs = 8000) {
   return Promise.race([operation, timeout]).finally(() => clearTimeout(timer))
 }
 
-const bundle = await bounded(import('../../pagefind/pagefind.js')).catch(() => null)
+const runtime = new URL('../../pagefind/pagefind.js', import.meta.url)
+const bundle = await bounded(import(runtime.href)).catch(() => null)
 export let createInstance = bundle?.createInstance
 
 function session() {
@@ -42,7 +43,7 @@ async function withIndex(run, scope = session()) {
       else {
         // The primary import above counts as the first attempt.
         if (scope.lang === primary && !scope.retry) throw new Error('Search module unavailable')
-        const url = new URL('../../pagefind/pagefind.js', import.meta.url)
+        const url = new URL(runtime)
         if (scope.lang !== primary) url.search = 'alternate'
         if (scope.retry) url.searchParams.set('retry', String(++reload))
         index.loading ??= bounded(import(url.href))

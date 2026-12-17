@@ -8,6 +8,7 @@ import satoshiFonts from './src/assets/satoshi-fonts.ts'
 // Local integrations
 import rehypeAutolinkHeadings from './src/plugins/rehype-auto-link-headings.ts'
 import { routeStyles } from './src/plugins/route-styles.ts'
+import { searchAssets } from './src/plugins/search-assets.ts'
 // Shiki
 import {
   addCollapse,
@@ -140,7 +141,8 @@ export default defineConfig({
     // sitemap(),
     // mdx(),
     AstroPureIntegration(config),
-    routeStyles
+    routeStyles,
+    searchAssets
   ],
 
   // [Experimental]

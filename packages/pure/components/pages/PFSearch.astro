@@ -15,6 +15,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '')
         <Fragment>
           <link
             rel='modulepreload'
+            data-search-adapter
             href={`${base}/scripts/search/pagefind.js`}
             fetchpriority='low'
           />
@@ -41,11 +42,11 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '')
   const formatURL = (path: string) => path.replace(/(.)\/(#.*)?$/, '$1$2')
   type SearchUI = { destroy(): void; triggerSearch(term: string): void }
 
-  const adapter = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/scripts/search/`
+  const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+  const fallback = `${base}/scripts/search/`
   // The UI assumes its dynamic import succeeds. Confirm it before mounting;
   // it appends "pagefind.js" to this prefix on its first interaction.
-  async function loadAdapter(retry = false): Promise<string> {
-    const path = retry ? `${adapter}pagefind.js?retry=${Date.now()}&file=` : adapter
+  async function loadAdapter(path: string, retry = false): Promise<string> {
     let timer: number | undefined
     try {
       await Promise.race([
@@ -57,7 +58,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '')
       return path
     } catch (error) {
       if (retry) throw error
-      return loadAdapter(true)
+      return loadAdapter(`${fallback}pagefind.js?retry=${Date.now()}&file=`, true)
     } finally {
       clearTimeout(timer)
     }
@@ -104,7 +105,9 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '')
       const revision = ++this.revision
       let bundlePath: string
       try {
-        bundlePath = await (this.bundle ??= loadAdapter())
+        const link = this.querySelector<HTMLLinkElement>('link[data-search-adapter]')
+        const path = link ? new URL('.', link.href).pathname : fallback
+        bundlePath = await (this.bundle ??= loadAdapter(path))
       } catch {
         if (this.isConnected && revision === this.revision) {
           this.bundle = undefined
@@ -163,6 +166,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '')
         new PagefindUI({
           element,
           baseUrl: import.meta.env.BASE_URL,
+          basePath: `${base}/pagefind/`,
           bundlePath,
           processTerm: (term: string) => {
             clearFailure()
