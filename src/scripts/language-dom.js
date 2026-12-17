@@ -31,8 +31,8 @@ function update(current, next) {
     return
   }
   if (!(current instanceof Element) || current.matches(owned)) return
-  // Shiki wraps the highlighted lines in a pre inside div.astro-code.
-  if (current.matches('.astro-code > pre') && current.isEqualNode(next)) return
+  // Identical subtrees need no attribute or child updates, including highlighted code.
+  if (current.isEqualNode(next)) return
 
   const keepClass = current.matches(
     'rd-header, collapse-component, #action-buttons, #sidebar, toc-heading a, .toc-progress, .medium-zoom-image'
@@ -67,8 +67,10 @@ function update(current, next) {
   const remaining = children(current)
   let cursor = 0
   for (const child of children(next)) {
-    const index = remaining.findIndex((node, i) => i >= cursor && compatible(node, child))
-    if (index === -1) {
+    // The prefix has already been matched. Only search the unprocessed suffix.
+    let index = cursor
+    while (index < remaining.length && !compatible(remaining[index], child)) index++
+    if (index === remaining.length) {
       current.insertBefore(child.cloneNode(true), remaining[cursor] || null)
       continue
     }
