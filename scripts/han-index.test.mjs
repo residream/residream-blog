@@ -92,6 +92,30 @@ test('Han hints retain native hits, title order, filtered totals and separate se
   assert.deepEqual(hits, [0, 3, 1, 2])
 })
 
+test('long Han queries share one hint request while filters are pending', async (t) => {
+  const { api, stub, load } = await example(t)
+  const filters = Promise.withResolvers()
+  stub.filters = () => filters.promise
+  await api.options({ onSearchError: assert.fail })
+  const first = api.search('剪贴板')
+  const second = api.search('云剪贴板')
+  assert.equal(load.mock.callCount(), 1)
+  filters.resolve({})
+  for (const query of [first, second]) assert.deepEqual(ids(await query), ['zh-cn_0'])
+  assert.equal(load.mock.callCount(), 1)
+  await api.destroy()
+})
+
+test('short broad terms still skip hints, even when followed by a long term', async (t) => {
+  const { api, stub, load } = await example(t)
+  const search = stub.search
+  stub.search = (term, options) => search(term === '一个' ? '题' : term, options)
+  await api.search('一个')
+  assert.deepEqual(ids(await api.search('云剪贴板')), ['zh-cn_0'])
+  assert.equal(load.mock.callCount(), 0)
+  await api.destroy()
+})
+
 test('missing, invalid, incompatible or damaged hints fall back to all fragments', async (t) => {
   const { api, index, hits, load } = await example(t)
   for (const response of [
@@ -143,6 +167,7 @@ test('switching languages during a search isolates both indexes and reuses their
     }
   }
   const first = api.search('云剪贴板')
+  assert.equal(load.mock.callCount(), 1)
   document.documentElement.lang = 'en'
   assert.deepEqual(ids(await api.search('云剪贴板')), [])
   gate.resolve()
@@ -154,7 +179,7 @@ test('switching languages during a search isolates both indexes and reuses their
   assert.deepEqual(created, ['zh-CN', 'en'])
   assert.deepEqual(
     load.mock.calls.map(({ arguments: [url] }) => url.pathname.split('/').pop()),
-    ['han-en.json', 'han-zh-cn.json']
+    ['han-zh-cn.json', 'han-en.json']
   )
   await api.destroy()
   assert.deepEqual(destroyed, created)

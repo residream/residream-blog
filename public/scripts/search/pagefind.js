@@ -151,7 +151,8 @@ async function loadDocuments(index, term, original, unfiltered) {
       // For broad native matches the hints can cost more than the remaining
       // fragments. Once loaded, the full set is cached for subsequent terms.
       const broad = unfiltered.results.length >= Math.max(1, Math.floor(results.length / 2))
-      return { results, hints: broad ? undefined : await loadHints(index.lang) }
+      const hints = broad ? undefined : await (index.hints ??= loadHints(index.lang))
+      return { results, hints }
     })
     .catch((error) => {
       index.documents = undefined
@@ -286,6 +287,10 @@ export async function search(term, options = {}) {
   const active = () => current === generation && scope.revision === revision
   const run = () =>
     withIndex(async (index) => {
+      // Overlap the optional hints with Pagefind after the UI debounce. Short
+      // terms often match so many pages that we can skip the hints entirely.
+      if (!index.documents && /\p{Script=Han}{3}/u.test(term))
+        index.hints ??= loadHints(index.lang)
       if (scope.onSearchError) await loadFilters(index)
       return searchCurrent(index, term, options)
     }, scope)
