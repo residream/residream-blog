@@ -46,6 +46,14 @@
 #content {
   animation-delay: 100ms;
 }
+/* Keep the final position without retaining the entrance animation on long articles. */
+@media (prefers-reduced-motion: no-preference) {
+  article #content.animate {
+    opacity: 1;
+    transform: translateY(0);
+    animation-fill-mode: backwards;
+  }
+}
 #sidebar {
   animation-delay: 150ms;
 }
@@ -257,6 +265,8 @@ span.katex-display {
     & pre {
       max-height: 15rem;
       overflow: hidden;
+      /* Clip sticky line numbers to the existing preview without deferring layout. */
+      clip-path: inset(0);
     }
     & .collapse-toggle {
       margin: 0.5rem;
