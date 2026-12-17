@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { buildSiteUI } from '../packages/site-ui/build'
+import { buildSiteUI, normalFonts } from '../packages/site-ui/build'
 import { renderFooter, renderHeader, type SiteConfig } from '../packages/site-ui/render'
 import { theme } from '../src/site.config'
 import { installSnapshots } from './install-snapshots'
@@ -72,6 +72,7 @@ const snapshots = targets.map((site) => {
     version,
     stylesheet: `${base}/style.css`,
     client: `${base}/client.js`,
+    fontPreloads: normalFonts(css, base),
     bootstrap,
     header: renderHeader(config, 'https://residream.com', {
       navigation: false,

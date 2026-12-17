@@ -27,6 +27,20 @@ const namespace = (css: string) => {
   return sheet.toString()
 }
 
+export function normalFonts(css: string, base: string) {
+  const fonts = new Set<string>()
+  postcss.parse(css).walkAtRules('font-face', (face) => {
+    const style = new Map<string, string>()
+    face.walkDecls((decl) => {
+      style.set(decl.prop, decl.value)
+    })
+    if (style.get('font-style') !== 'normal') return
+    const path = style.get('src')?.match(/url\(["']?\.\/fonts\/([\w.-]+\.woff2)["']?\)/)
+    if (path) fonts.add(`${base}/fonts/${path[1]}`)
+  })
+  return [...fonts]
+}
+
 export async function buildSiteUI(root: string, config: SiteConfig) {
   const read = (path: string) => readFile(join(root, path), 'utf8')
   const [layout, home, section, theme, componentCSS, appCSS, globalCSS, builtHome] =
