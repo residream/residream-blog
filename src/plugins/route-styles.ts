@@ -6,6 +6,42 @@ function commonStyles(pages: string[][]) {
   return (pages[0] ?? []).filter((path) => pages.every((links) => links.includes(path)))
 }
 
+// Start fonts early and use their old position for the existing stylesheets.
+// A separate style preload can keep a failed response across WebKit reloads.
+function prioritizeHome(html: string, css: string[]) {
+  const head = html.split('</head>', 1)[0]
+  const viewport = head.match(/<meta [^>]*name="viewport"[^>]*>/)?.[0]
+  const fonts = head
+    .match(/<link rel="preload" href="\/_astro\/fonts\/[\w.-]+\.woff2" as="font"[^>]*>/g)
+    ?.join('')
+  if (!viewport || !fonts || !css.length) return html
+
+  const sheets = css.map((href) => `<link rel="stylesheet" href="${href}">`).join('')
+  const from = head.indexOf(fonts)
+  const to = head.indexOf(sheets)
+  // Leave unfamiliar layouts alone and never reorder styles relative to each other.
+  if (
+    from <= head.indexOf(viewport) + viewport.length ||
+    to < from ||
+    /<style\b|<link [^>]*stylesheet/.test(head.slice(from, to))
+  )
+    return html
+
+  // On narrow screens the avatar competes with the fonts on slow connections.
+  const avatar = html.match(
+    /<section [^>]*id="content-header"[^>]*>\s*<img [^>]* srcset="([^"]+)" sizes="([\d.]+rem)"[^>]*fetchpriority="high"/
+  )
+  let hints = fonts
+  if (avatar && avatar[1].split(',').every((src) => /^\/_astro\/[\w.-]+ \d+w$/.test(src.trim()))) {
+    hints += `<link rel="preload" as="image" media="(min-width: 48rem)" imagesrcset="${avatar[1]}" imagesizes="${avatar[2]}" fetchpriority="high">`
+  }
+  const updated = head
+    .replace(sheets, '')
+    .replace(fonts, sheets)
+    .replace(viewport, viewport + hints)
+  return updated + html.slice(head.length)
+}
+
 export const routeStyles: AstroIntegration = {
   name: 'route-styles',
   hooks: {
@@ -34,13 +70,15 @@ export const routeStyles: AstroIntegration = {
         post: shared(/^\/(?:en\/)?blog\/(?!\d+$)[\w-]+$/),
         page: shared(/^\/(?:en\/)?(?:about|links|projects)$/)
       }
-      for (const { html, file, css } of entries) {
+      for (const { path, html, file, css } of entries) {
         let hints = ''
         for (const [name, files] of Object.entries(groups)) {
           const missing = files.filter((file) => !css.includes(file))
           if (missing.length) hints += `<meta name="rd-css-${name}" content="${missing.join(' ')}">`
         }
-        if (hints) writeFileSync(file, html.replace('</head>', hints + '</head>'))
+        let output = path === '/' || path === '/en' ? prioritizeHome(html, css) : html
+        if (hints) output = output.replace('</head>', hints + '</head>')
+        if (output !== html) writeFileSync(file, output)
       }
     }
   }
