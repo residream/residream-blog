@@ -30,7 +30,7 @@ function session() {
 }
 
 function start(scope) {
-  const index = { lang: scope.lang, fragmentCache: new WeakMap() }
+  const index = { lang: scope.lang, fragmentCache: new WeakMap(), reads: new Map() }
   scope.index = index
   return index
 }
@@ -135,10 +135,26 @@ async function loadHints(lang) {
   }
 }
 
+// Pagefind decorates the shared fragment with the current query's excerpt
+// and section links. Finish reading it before another query uses the same
+// object. Different documents and languages still load in parallel.
+async function readFragment(reads, entry) {
+  const previous = reads.get(entry.id)
+  const load = () => entry.data()
+  const current = previous ? previous.then(load, load) : Promise.resolve(load())
+  reads.set(entry.id, current)
+  try {
+    const result = await current
+    return reads.get(entry.id) === current ? result : { ...result }
+  } finally {
+    if (reads.get(entry.id) === current) reads.delete(entry.id)
+  }
+}
+
 // Keep the same fragment snapshot across successive literal searches in one index.
-function loadRecord(entry, fragmentCache) {
+function loadRecord(entry, { fragmentCache, reads }) {
   if (!fragmentCache.has(entry)) {
-    const loaded = entry.data().then((data) => ({ entry, data }))
+    const loaded = readFragment(reads, entry).then((data) => ({ entry, data }))
     fragmentCache.set(entry, loaded)
     loaded.catch(() => fragmentCache.delete(entry))
   }
@@ -177,7 +193,7 @@ async function loadDocuments(index, term, original, unfiltered) {
       return native.has(id) || typeof row !== 'string' || keys.every((key) => row.includes(key))
     })
   }
-  return Promise.all(candidates.map((entry) => loadRecord(entry, index.fragmentCache)))
+  return Promise.all(candidates.map((entry) => loadRecord(entry, index)))
 }
 
 function countFilters(records) {
@@ -286,8 +302,10 @@ export async function search(term, options = {}) {
   const revision = ++scope.revision
   const current = generation
   const active = () => current === generation && scope.revision === revision
+  let reads
   const run = () =>
     withIndex(async (index) => {
+      reads = index.reads
       // Overlap the optional hints with Pagefind after the UI debounce. Short
       // terms often match so many pages that we can skip the hints entirely.
       if (!index.documents && /\p{Script=Han}{3}/u.test(term))
@@ -330,13 +348,13 @@ export async function search(term, options = {}) {
       data: async () => {
         if (current !== generation) return unavailable()
         try {
-          return await track(entry.data())
+          return await track(readFragment(reads, entry))
         } catch (error) {
           if (!retried) {
             try {
               const fresh = await recover()
               const match = fresh?.results.find((row) => row.id === entry.id)
-              if (match) return await track(match.data())
+              if (match) return await track(readFragment(reads, match))
             } catch (retryError) {
               error = retryError
             }

@@ -313,6 +313,35 @@ test('manual retry uses a fresh index after a persistent outage', async (t) => {
   assert.deepEqual(destroyed, [1, 2, 3])
 })
 
+test('overlapping reads keep their own excerpts without blocking unrelated hits', async (t) => {
+  const { api, stub } = await example(t)
+  const gate = Promise.withResolvers()
+  const shared = {}
+  stub.search = async (term) => ({
+    results: [
+      {
+        id: 'article',
+        async data() {
+          await gate.promise
+          shared.sub_results = [term]
+          return shared
+        }
+      },
+      { id: 'other', data: async () => ({ excerpt: term }) }
+    ]
+  })
+  const first = (await api.search('WordPress')).results[0].data()
+  const { results } = await api.search('Astro')
+  const second = results[0].data()
+  assert.deepEqual(await results[1].data(), { excerpt: 'Astro' })
+  gate.resolve()
+  assert.deepEqual(await Promise.all([first, second]), [
+    { sub_results: ['WordPress'] },
+    { sub_results: ['Astro'] }
+  ])
+  await api.destroy()
+})
+
 test('concurrent missing result data uses one replacement index', async (t) => {
   const { api, stub } = await example(t)
   let count = 0
