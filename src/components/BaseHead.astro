@@ -43,9 +43,16 @@ const speculationRules = {
           { href_matches: '/*' },
           {
             not: {
-              href_matches: ['xml', 'pdf', 'json', 'txt', 'zip', 'rss', 'png', 'jpg', 'webp'].map(
-                (extension) => ({ pathname: `/*.${extension}` })
-              )
+              href_matches: [
+                ...['xml', 'pdf', 'json', 'txt', 'zip', 'rss', 'png', 'jpg', 'webp'].map(
+                  (extension) => ({ pathname: `/*.${extension}` })
+                ),
+                // The language switch already loads this pair. A second header link can
+                // otherwise make the same URL eligible for prefetch after the switch.
+                ...alternates
+                  .filter(({ href }) => /^\/[\w/-]*$/.test(href))
+                  .map(({ href }) => ({ pathname: href }))
+              ]
             }
           },
           {
