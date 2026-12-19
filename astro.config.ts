@@ -1,4 +1,5 @@
 import { rehypeHeadingIds, unified } from '@astrojs/markdown-remark'
+import cpp from '@shikijs/langs/cpp'
 import AstroPureIntegration from 'astro-pure'
 import { defineConfig, svgoOptimizer } from 'astro/config'
 import rehypeKatex from 'rehype-katex'
@@ -106,6 +107,7 @@ export default defineConfig({
     }),
     // https://docs.astro.build/en/guides/syntax-highlighting/
     shikiConfig: {
+      langs: cpp,
       themes: {
         light: 'github-light',
         dark: 'github-dark'
