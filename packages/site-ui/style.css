@@ -1,4 +1,7 @@
 rd-header {
+  --rd-header-shadow:
+    rgb(255, 255, 255) 0px 0px 0px 0px, rgba(24, 24, 27, 0.08) 0px 0px 0px 1px,
+    rgba(39, 39, 42, 0.08) 0px 10px 15px -3px, rgba(39, 39, 42, 0.08) 0px 4px 6px -4px;
   transition:
     padding 0.3s,
     transform 0.3s,
@@ -13,11 +16,7 @@ rd-header {
     background-color: hsl(var(--background) / var(--un-bg-opacity));
     padding-left: 0.375rem;
     padding-right: 0.375rem;
-    box-shadow:
-      rgb(255, 255, 255) 0px 0px 0px 0px,
-      rgba(24, 24, 27, 0.08) 0px 0px 0px 1px,
-      rgba(39, 39, 42, 0.08) 0px 10px 15px -3px,
-      rgba(39, 39, 42, 0.08) 0px 4px 6px -4px;
+    box-shadow: var(--rd-header-shadow);
   }
   &[data-show='false']:not(.expanded):not(:focus-within) {
     transform: translateY(-5rem);

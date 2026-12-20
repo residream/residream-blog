@@ -172,6 +172,24 @@ if (!images[imagePath])
 </PageLayout>
 
 <style>
+  /* Prepare the shadow before the first scroll without clipping links or the menu. */
+  @media (min-width: 800px) and (hover: hover) and (pointer: fine) {
+    :global(.rd-header.not-top) {
+      box-shadow: none;
+    }
+    :global(.rd-header)::before {
+      content: '';
+      position: absolute;
+      inset: -1px;
+      z-index: -1;
+      pointer-events: none;
+      border-radius: inherit;
+      box-shadow: var(--rd-header-shadow);
+    }
+    :global(.rd-header:not(.not-top))::before {
+      clip-path: inset(25% 0 round 50%);
+    }
+  }
   @container page (width < 48rem) {
     #content {
       width: 100%;
