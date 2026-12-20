@@ -1,0 +1,94 @@
+---
+import type { CollectionEntry } from 'astro:content'
+
+import { PostPreview } from 'astro-pure/components/pages'
+
+interface Props {
+  posts: CollectionEntry<'blog' | 'blogEn'>[]
+  class: string
+}
+
+const { posts, class: className } = Astro.props
+---
+
+<ul class={className}>
+  {posts.map((post, index) => <PostPreview {post} detailed eager={index < 2} />)}
+</ul>
+
+<script is:inline>
+  // Keep the native markup for cached images and readers without JavaScript.
+  ;(() => {
+    const content = document.getElementById('content')
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+    const queued = new Map()
+    const visible = new Set()
+    const start = (card) => {
+      const image = queued.get(card)
+      if (!image) return
+      queued.delete(card)
+      image.style.clipPath = ''
+    }
+    const advance = () => start(queued.keys().next().value)
+    const observer =
+      window.IntersectionObserver &&
+      new IntersectionObserver((entries) => {
+        for (const { target, isIntersecting } of entries) {
+          if (isIntersecting) {
+            visible.add(target)
+            start(target)
+          } else visible.delete(target)
+        }
+      })
+
+    for (const image of content.querySelectorAll('img.cover-image')) {
+      if (image.complete) continue
+      const card = image.parentElement
+      observer?.observe(card)
+      // Let native lazy loading skip the clipped cover. Its card and alt text stay in place.
+      if (observer && image.loading === 'lazy') {
+        queued.set(card, image)
+        image.style.clipPath = 'inset(50%)'
+      }
+      // Hide partial pixels without changing the link's accessible name or hover opacity.
+      image.style.filter = 'opacity(0)'
+      const reveal = async () => {
+        image.removeEventListener('load', reveal)
+        image.removeEventListener('error', reveal)
+        // A browser may already have fetched a clipped cover.
+        start(card)
+        advance()
+        // Once the reader has scrolled, show the complete image without waiting for a fade.
+        if (!scrollY && image.naturalWidth && (!observer || visible.has(card))) {
+          try {
+            await image.decode()
+          } catch {
+            // Leave the native fallback visible if the source changed.
+          }
+        }
+        // Early covers already fade in with the page.
+        const late =
+          (!observer || visible.has(card)) &&
+          !scrollY &&
+          !reducedMotion.matches &&
+          image.naturalWidth &&
+          getComputedStyle(content).opacity > 0.8
+        observer?.unobserve(card)
+        visible.delete(card)
+        image.style.filter = ''
+        if (late)
+          image.animate?.([{ opacity: 0 }, {}], {
+            duration: 180,
+            easing: 'cubic-bezier(.2, .8, .3, 1)'
+          })
+      }
+      image.addEventListener('load', reveal)
+      image.addEventListener('error', reveal)
+    }
+    // Start the next cover after the entrance. Scrolling gives priority to cards in view.
+    content.addEventListener('animationend', advance, { once: true })
+    const release = () => queued.forEach((_, card) => start(card))
+    for (const event of ['load', 'beforeprint']) {
+      window.addEventListener(event, release, { once: true, passive: true })
+    }
+  })()
+</script>
