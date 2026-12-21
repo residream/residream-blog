@@ -190,6 +190,21 @@ if (!images[imagePath])
       clip-path: inset(25% 0 round 50%);
     }
   }
+  /* Keep the crest separate on desktop. Isolate pending cards only until the
+     cover is ready. Preserve the original rendering at fractional scales. */
+  @media (min-width: 64rem) and (hover: hover) and (pointer: fine) {
+    @media (resolution: 1dppx), (resolution: 2dppx) {
+      img[src='/icons/JLU.svg'],
+      :global(.websites .project-card[data-cover-state='pending']) {
+        backface-visibility: hidden;
+      }
+      /* The gradient varies only vertically. Reuse one column at integer scales. */
+      :global(.websites .project-card-fg) {
+        background-size: 1px 100%;
+        background-repeat: repeat-x;
+      }
+    }
+  }
   @container page (width < 48rem) {
     #content {
       width: 100%;
