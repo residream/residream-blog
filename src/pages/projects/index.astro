@@ -16,7 +16,7 @@ const headings = [
 
 <PageLayout title='Projects' {headings} view>
   <p>Github Activities:</p>
-  <p>
+  <p data-language-preserve data-chart-frame>
     <img
       src='/data/github-contributions.svg'
       data-contribution-chart
@@ -28,6 +28,22 @@ const headings = [
       fetchpriority='high'
     />
   </p>
+  <script is:inline>
+    ;(() => {
+      const image = document.querySelector('[data-contribution-chart]')
+      if (image.complete) return
+      const frame = image.parentElement
+      frame.dataset.chartPending = ''
+      const reveal = () => {
+        // The page already fades in. Only blend a late chart into a settled page.
+        if (image.naturalWidth && getComputedStyle(image.closest('#content')).opacity === '1')
+          frame.dataset.chartReveal = ''
+        delete frame.dataset.chartPending
+      }
+      image.addEventListener('load', reveal, { once: true })
+      image.addEventListener('error', reveal, { once: true })
+    })()
+  </script>
   <p>
     If you think it would be useful or interesting to collaborate on a project, you can donate to
     support my work or contact me to discuss a project.
@@ -104,3 +120,31 @@ const headings = [
     <a href='mailto:me@residream.dev'>me@residream.dev</a>
   </p>
 </PageLayout>
+
+<style>
+  [data-chart-frame] {
+    position: relative;
+  }
+  [data-chart-frame]::before {
+    content: '';
+    position: absolute;
+    pointer-events: none;
+    inset: 0;
+    z-index: 1;
+    max-width: 663px;
+    margin-inline: auto;
+    border-radius: 0.625rem;
+    background:
+      linear-gradient(125deg, hsl(var(--foreground) / 0.04), hsl(var(--foreground) / 0.08)),
+      hsl(var(--background));
+    opacity: 0;
+  }
+  [data-chart-pending]::before {
+    opacity: 1;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    [data-chart-reveal]::before {
+      transition: opacity 150ms cubic-bezier(0.2, 0.8, 0.3, 1);
+    }
+  }
+</style>

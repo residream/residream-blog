@@ -5,7 +5,7 @@ type Snapshot = { version: 1; values: Record<string, Stat> }
 
 const requests = new Map<string, { at: number; result: Promise<Snapshot | null> }>()
 const latest: Record<string, Stat> = {}
-type Chart = { image: HTMLImageElement; version: string }
+type Chart = { src: string; version: string }
 let chartRequest: Promise<void> | undefined
 let readyChart: Chart | undefined
 let chartCheckedAt = 0
@@ -99,7 +99,7 @@ async function loadChart(url: string, expectedVersion?: string) {
   if (expectedVersion && version !== expectedVersion) return
   const current = document.querySelector<HTMLImageElement>('[data-contribution-chart]')
   if (current?.dataset.chartVersion === version) {
-    readyChart = { image: current.cloneNode() as HTMLImageElement, version }
+    readyChart = { src: current.src, version }
     return version
   }
 
@@ -107,24 +107,18 @@ async function loadChart(url: string, expectedVersion?: string) {
   image.src =
     'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new TextDecoder().decode(bytes))
   await image.decode()
-  readyChart = { image, version }
-  await displayChart()
+  readyChart = { src: image.src, version }
+  displayChart()
   return version
 }
 
-async function displayChart() {
+function displayChart() {
   const current = document.querySelector<HTMLImageElement>('[data-contribution-chart]')
   const next = readyChart
   if (!current || !next || current.dataset.chartVersion === next.version) return
-  const replacement = current.cloneNode() as HTMLImageElement
-  replacement.src = next.image.src
-  replacement.dataset.chartVersion = next.version
-  try {
-    await replacement.decode()
-    if (current.isConnected && readyChart === next) current.replaceWith(replacement)
-  } catch {
-    // Keep the current image on a failed decode as well as on network errors.
-  }
+  // The verified source has already decoded. Cloning the old img can refetch its URL.
+  current.src = next.src
+  current.dataset.chartVersion = next.version
 }
 
 async function refreshChart() {
@@ -156,7 +150,7 @@ async function refreshChart() {
 
 async function updateChart() {
   if (!document.querySelector('[data-contribution-chart]')) return
-  await displayChart()
+  displayChart()
   if (!chartRequest || Date.now() - chartCheckedAt >= revisitInterval) {
     chartCheckedAt = Date.now()
     chartRequest = refreshChart()
