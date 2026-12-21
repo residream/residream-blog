@@ -91,6 +91,7 @@ const { meta, highlightColor, back = '/', ...props } = Astro.props
   function openSidebar(keyboard: boolean) {
     if (!sidebar || !sidebarShade || !hasDrawer()) return
     generation++
+    sidebar.inert = false
     sidebar.classList.remove('closing')
     sidebarShade.classList.remove('closing')
     sidebar.classList.add('show')
@@ -109,12 +110,22 @@ const { meta, highlightColor, back = '/', ...props } = Astro.props
     const finish = () => {
       if (current !== generation) return
       sidebar.classList.remove('show', 'closing')
+      sidebar.inert = false
       sidebarShade.classList.remove('closing')
       sidebarShade.style.display = 'none'
     }
-    if (!animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return finish()
+    if (!animate) return finish()
     sidebar.classList.add('closing')
     sidebarShade.classList.add('closing')
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      sidebar.inert = true
+      const fade = sidebar.getAnimations?.().find(
+        (animation) => 'transitionProperty' in animation && animation.transitionProperty === 'opacity'
+      )
+      if (!fade) return finish()
+      fade.finished.then(finish, finish)
+      return
+    }
     sidebar.addEventListener('animationend', function ended(event) {
       if (event.target !== sidebar) return
       sidebar.removeEventListener('animationend', ended)
@@ -242,11 +253,24 @@ const { meta, highlightColor, back = '/', ...props } = Astro.props
     #sidebar-shade.closing {
       animation: 200ms ease-in fade-out forwards;
     }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    aside,
-    #sidebar-shade {
-      animation: none !important;
+    /* Only the drawer slides. The desktop sidebar keeps the page's fade. */
+    @media (prefers-reduced-motion: reduce) {
+      aside.show,
+      #sidebar-shade {
+        animation: none !important;
+        transition: opacity 100ms ease-out;
+      }
+      aside.show.closing,
+      #sidebar-shade.closing {
+        opacity: 0;
+        pointer-events: none;
+      }
+      @starting-style {
+        aside.show,
+        #sidebar-shade {
+          opacity: 0;
+        }
+      }
     }
   }
   @media (width < 640px) {
