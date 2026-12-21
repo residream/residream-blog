@@ -118,6 +118,24 @@ const contentParts = body?.includes('<github-card')
 </script>
 
 <style>
+  /* Keep opacity native and interpolate just the offset. Moving and fading one
+     very tall layer together can stall the first scroll. */
+  @property --article-shift {
+    syntax: '<length>';
+    inherits: false;
+    initial-value: 0px;
+  }
+  @keyframes article-enter {
+    from {
+      --article-shift: 2rem;
+      opacity: 0;
+    }
+    to {
+      --article-shift: 0px;
+      opacity: 1;
+    }
+  }
+
   /* Measured like the back-to-top percentage: empty when the body reaches the top of the
      screen, full when its end reaches the bottom. Scroll-driven with no script; browsers
      without support show no bar. Longhands only: the CSS minifier would fold the timeline
@@ -126,6 +144,12 @@ const contentParts = body?.includes('<github-card')
     display: none;
   }
   @supports (animation-timeline: view()) and (timeline-scope: --article) {
+    @media (prefers-reduced-motion: no-preference) {
+      :global(html:not([data-language-arrival]) article #content.animate) {
+        transform: translateY(var(--article-shift, 0px));
+        animation-name: article-enter;
+      }
+    }
     :global(html) {
       timeline-scope: --article;
     }

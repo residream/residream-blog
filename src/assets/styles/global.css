@@ -265,7 +265,9 @@ span.katex-display {
     & pre {
       max-height: 15rem;
       overflow: hidden;
-      /* Clip sticky line numbers to the existing preview without deferring layout. */
+      /* Reserve the same height while offscreen folded code waits for layout. */
+      content-visibility: auto;
+      contain-intrinsic-block-size: auto 15rem;
       clip-path: inset(0);
     }
     & .collapse-toggle {
