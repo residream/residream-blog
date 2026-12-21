@@ -15,7 +15,14 @@ const owned = [
   '#qrcode-container'
 ].join(',')
 const headings = /^H[1-6]$/
-const liveAttributes = new Set(['inert', 'tabindex', 'aria-expanded', 'aria-hidden', 'aria-busy'])
+const liveAttributes = new Set([
+  'inert',
+  'tabindex',
+  'aria-expanded',
+  'aria-hidden',
+  'aria-busy',
+  'data-cover-state'
+])
 
 function compatible(current, next) {
   if (current.nodeType !== next.nodeType) return false
@@ -38,7 +45,7 @@ function update(current, next) {
     'rd-header, collapse-component, #action-buttons, #sidebar, toc-heading a, .toc-progress, .medium-zoom-image'
   )
   const keepStyle = current.matches(
-    'rd-header, #blurImage, .medium-zoom-image, .toc-progress, .post-preview img.cover-image'
+    'rd-header, #blurImage, .medium-zoom-image, .toc-progress, .post-preview img.cover-image, p[data-cover-state="inline"]'
   )
   for (const attribute of Array.from(current.attributes)) {
     if (

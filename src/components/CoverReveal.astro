@@ -1,0 +1,71 @@
+---
+import reveal from '../scripts/cover-reveal.js?raw'
+---
+
+<script is:inline set:html={reveal} />
+
+<style is:global>
+  [data-cover]::before,
+  [data-cover-state='inline']::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    border-radius: inherit;
+    background: var(--cover-preview, none) center / cover no-repeat;
+    opacity: 0;
+    transition: opacity var(--cover-duration, 150ms) cubic-bezier(0.2, 0.8, 0.3, 1);
+  }
+  [data-cover='list']::before {
+    inset-inline-start: 40%;
+  }
+  @media (max-width: 767px) {
+    [data-cover='list']::before {
+      inset: 0 0 33.333333%;
+    }
+  }
+  [data-cover='hero']::before {
+    z-index: 11;
+    max-width: 65ch;
+    border-radius: 1rem;
+  }
+  [data-cover='inline'],
+  [data-cover-state='inline'] {
+    position: relative;
+  }
+  [data-cover='inline']::before,
+  [data-cover-state='inline']::before {
+    max-width: var(--inline-width);
+    margin-inline: auto;
+    border-radius: 0.5rem;
+    background-color: hsl(var(--muted) / 0.5);
+    z-index: 1;
+  }
+  [data-cover-state]::before {
+    opacity: 1;
+    transition: none;
+  }
+  [data-cover='list'][data-cover-state]::before {
+    opacity: 0.5;
+  }
+  [data-cover='project']::before {
+    --veil: hsl(var(--muted) / 0.15);
+    z-index: 1;
+    background-image: linear-gradient(var(--veil), var(--veil)), var(--cover-preview);
+    transition-duration: var(--cover-duration, 120ms);
+  }
+  .dark [data-cover='project']::before {
+    --veil: hsl(var(--muted) / 0.3);
+  }
+  [data-cover-state] > img:first-of-type {
+    filter: opacity(0);
+  }
+  [data-cover='hero'][data-cover-state] > #blurImage {
+    background: var(--cover-preview) center / cover;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    [data-cover]::before {
+      transition: none;
+    }
+  }
+</style>

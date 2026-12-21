@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import type { AstroIntegration } from 'astro'
+import { coverPreviews } from './cover-previews.ts'
 
 // Match the final hashed files, not a particular post, slug or bundle name.
 function commonStyles(pages: string[][]) {
@@ -45,7 +46,8 @@ function prioritizeHome(html: string, css: string[]) {
 export const routeStyles: AstroIntegration = {
   name: 'route-styles',
   hooks: {
-    'astro:build:done': ({ dir, pages }) => {
+    'astro:build:done': async ({ dir, pages }) => {
+      const preview = coverPreviews(dir)
       const entries = pages.flatMap(({ pathname }) => {
         const path = pathname.replace(/^\/|\/$/g, '')
         if (
@@ -78,6 +80,7 @@ export const routeStyles: AstroIntegration = {
         }
         let output = path === '/' || path === '/en' ? prioritizeHome(html, css) : html
         if (hints) output = output.replace('</head>', hints + '</head>')
+        output = await preview(output)
         if (output !== html) writeFileSync(file, output)
       }
     }

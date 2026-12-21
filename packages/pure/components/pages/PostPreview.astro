@@ -13,6 +13,8 @@ type Props<T extends CollectionKey> = {
   detailed?: boolean
   /** Load the cover immediately; only for previews visible on arrival */
   eager?: boolean
+  /** Avoid the temporary 150px object height. A table can still grow for wrapped tags. */
+  shortList?: boolean
   class?: string
 }
 
@@ -35,6 +37,7 @@ const previewStyle =
     )}
     href={localePath(`/blog/${id}`, getLocale(Astro.url))}
     data-astro-prefetch
+    data-cover={detailed && data.heroImage ? 'list' : undefined}
   >
     {
       detailed && data.heroImage && (
@@ -108,7 +111,14 @@ const previewStyle =
               )}
             </div>
             {data.tags.length > 0 && (
-              <object title='Tags' aria-label='Tags' aria-labelledby='Tags'>
+              <object
+                title='Tags'
+                aria-label='Tags'
+                aria-labelledby='Tags'
+                style={
+                  Astro.props.shortList ? 'display:table;block-size:calc(2rem + 2px)' : undefined
+                }
+              >
                 <ul class='tag-list mt-1 flex gap-2'>
                   {data.tags.map((tag: string) => (
                     <li>
@@ -152,14 +162,16 @@ const previewStyle =
         stroke: var(--preview-highlight-final) !important;
       }
     }
-    .cover-image {
+    .cover-image,
+    [data-cover='list']::before {
       -webkit-mask-image: -webkit-linear-gradient(left, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 1) 100%);
       -webkit-mask-image: linear-gradient(to right, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 1) 100%);
       mask-image: linear-gradient(to right, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 1) 100%);
     }
 
     @media (max-width: 767px) {
-      .cover-image {
+      .cover-image,
+      [data-cover='list']::before {
         -webkit-mask-image: -webkit-linear-gradient(
           bottom,
           rgba(0, 0, 0, 0) 0%,
