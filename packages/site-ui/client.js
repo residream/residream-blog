@@ -41,6 +41,11 @@
       this.classList.toggle('not-top', previous > 20)
       this.dataset.show = 'true'
       const menu = (open) => {
+        const drawer = this.querySelector('#headerExpandContent')
+        // Closed links must stop receiving focus immediately, even during a fade.
+        if (drawer)
+          drawer.inert =
+            !open && matchMedia('(width < 640px) and (prefers-reduced-motion: reduce)').matches
         this.classList.toggle('expanded', open)
         this.querySelector('[data-rd-menu-toggle]')?.setAttribute('aria-expanded', String(open))
       }

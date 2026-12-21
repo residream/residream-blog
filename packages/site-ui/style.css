@@ -22,6 +22,26 @@ rd-header {
     transform: translateY(-5rem);
   }
 }
+@media (prefers-reduced-motion: reduce) {
+  .rd-header {
+    transition: background-color 150ms, border-color 150ms, box-shadow 150ms, opacity 100ms ease-out;
+  }
+  rd-header[data-show='false']:not(.expanded):not(:focus-within) {
+    /* Fade in place. Move offscreen only once the header is invisible. */
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 100ms ease-out, transform 0s 100ms;
+  }
+  rd-header:focus-within {
+    transition: none;
+  }
+  rd-header .rd-brand,
+  rd-header [data-rd-header-controls] {
+    /* The brand and controls carry their own inline transitions. */
+    transition: none !important;
+  }
+}
+
 @media (min-width: 800px) {
   rd-header.not-top {
     margin-inline: 8%;
@@ -75,6 +95,24 @@ rd-header {
     opacity: 1;
     background-color: hsl(var(--muted) / var(--un-bg-opacity, 1));
     border-bottom-color: hsl(var(--border) / var(--un-border-opacity, 1));
+  }
+}
+
+@media (width < 640px) and (prefers-reduced-motion: reduce) {
+  rd-header #headerExpandContent {
+    transition: opacity 100ms ease-out;
+  }
+  rd-header #headerExpandContent::after {
+    transition: opacity 100ms ease-out;
+  }
+  rd-header:not(.expanded) #headerExpandContent {
+    pointer-events: none;
+    transition:
+      opacity 100ms ease-out,
+      visibility 0s 100ms,
+      grid-template-rows 0s 100ms,
+      background-color 0s 100ms,
+      box-shadow 0s 100ms;
   }
 }
 
