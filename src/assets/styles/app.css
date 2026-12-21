@@ -57,6 +57,14 @@ a {
   }
 }
 
+/* Keep inline links distinct from the surrounding footer text. */
+.rd-footer {
+  --muted-foreground: 240 3.8% 38%;
+}
+.dark .rd-footer {
+  --muted-foreground: 240 5% 58%;
+}
+
 /* Footer: plain links, no underline */
 footer a[href] {
   text-decoration: none;
