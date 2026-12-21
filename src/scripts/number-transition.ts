@@ -8,12 +8,15 @@ type NumberState = {
 
 const states = new WeakMap<HTMLElement, NumberState>()
 const active = new Map<HTMLElement, NumberState>()
-const compact = new Intl.NumberFormat('en-us', { notation: 'compact', maximumFractionDigits: 1 })
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+let compact: Intl.NumberFormat | undefined
 let frame = 0
 
-const format = (element: HTMLElement, value: number) =>
-  element.dataset.statFormat === 'compact' ? compact.format(value) : String(value)
+function format(element: HTMLElement, value: number) {
+  if (element.dataset.statFormat !== 'compact') return String(value)
+  compact ??= new Intl.NumberFormat('en-us', { notation: 'compact', maximumFractionDigits: 1 })
+  return compact.format(value)
+}
 
 function write(element: HTMLElement, value: number) {
   const text = format(element, value)
