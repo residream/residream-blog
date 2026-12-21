@@ -54,7 +54,7 @@
             const open = !this.classList.contains('expanded')
             menu(open)
             // The links precede the toggle in the tab order.
-            if (open && event.detail === 0)
+            if (open && (event.detail === 0 || event.pointerType === ''))
               this.querySelector('#headerExpandContent a[href]')?.focus({ preventScroll: true })
           } else if (target?.closest('a')) menu(false)
         },

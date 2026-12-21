@@ -147,7 +147,7 @@ const toc = generateToc(headings)
                 link.element.getAttribute('href')
               )
               const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
-              if (e.detail === 0) {
+              if (e.detail === 0 || ('pointerType' in e && e.pointerType === '')) {
                 // Keep keyboard reading order at the selected section after the drawer closes.
                 if (!directHeading.hasAttribute('tabindex')) {
                   directHeading.tabIndex = -1

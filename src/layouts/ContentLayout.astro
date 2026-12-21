@@ -127,7 +127,8 @@ const { meta, highlightColor, back = '/', ...props } = Astro.props
   sidebarButton?.addEventListener('click', (event) => {
     if (sidebar?.classList.contains('show') && !sidebar.classList.contains('closing'))
       closeSidebar()
-    else openSidebar(event.detail === 0)
+    else
+      openSidebar(event.detail === 0 || ('pointerType' in event && event.pointerType === ''))
   })
   // The breakpoint also moves when the reader increases the font size.
   if (sidebarButton) {
