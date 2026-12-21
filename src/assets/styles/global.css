@@ -263,11 +263,11 @@ span.katex-display {
   }
   &.collapsed {
     & pre {
-      max-height: 15rem;
+      /* Only blocks with more than 15 lines fold. Keep the preview at its
+         rendered height even when a browser skips the offscreen content. */
+      height: 15rem;
       overflow: hidden;
-      /* Reserve the same height while offscreen folded code waits for layout. */
       content-visibility: auto;
-      contain-intrinsic-block-size: auto 15rem;
       clip-path: inset(0);
     }
     & .collapse-toggle {
@@ -296,6 +296,12 @@ span.katex-display {
       );
     }
   }
+}
+
+/* The opening code preview can enter while the article is still fading in.
+   Paint it with the text, keeping distant collapsed examples deferred. */
+#content > .astro-code.collapsed:nth-child(-n + 8) pre {
+  content-visibility: visible;
 }
 
 /* Scroll bar */
