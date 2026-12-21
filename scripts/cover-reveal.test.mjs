@@ -30,7 +30,8 @@ function setup({ reduce = false, warm = [], kind = 'list', entrance, getY = () =
       style: {},
       addEventListener: (k, f) => handlers.set(k, f),
       removeEventListener: (k) => handlers.delete(k),
-      animate: (_, { duration }) => {
+      animate: (frames, { duration }) => {
+        assert.ok(frames.every((frame) => Object.keys(frame).every((key) => key === 'opacity')))
         durations.push(duration)
         drawn.push(index)
       },
@@ -215,14 +216,28 @@ test('the oldest ready cover sets the deadline for every visible sibling', async
   assert.deepEqual(drawn, [1, 2, 3, 0])
 })
 
-test('cached covers do not animate, reduced motion still shows every image', async () => {
-  const warm = setup({ warm: [0, 1, 2, 3] })
-  assert.deepEqual(warm.drawn, [])
-  assert.ok(warm.states().every((x) => !x))
-  const { images, states, view, drawn, advance } = setup({ reduce: true })
+test('cached covers do not animate in either motion setting', () => {
+  for (const reduce of [false, true]) {
+    const warm = setup({ reduce, warm: [0, 1, 2, 3] })
+    assert.deepEqual(warm.drawn, [])
+    assert.ok(warm.states().every((x) => !x))
+  }
+})
+
+test('reduced motion blends late covers briefly in reading order', async () => {
+  const { images, states, view, drawn, advance, durations } = setup({ reduce: true })
   view(0, 1, 2, 3)
   for (const i of [1, 0, 2, 3]) await images[i].end()
   advance(300)
   assert.ok(states().every((x) => !x))
+  assert.deepEqual(drawn, [0, 1, 2, 3])
+  assert.deepEqual(durations, [100, 100, 100, 100])
+})
+
+test('reduced motion skips a second fade during the page entrance', async () => {
+  const { images, view, drawn } = setup({ reduce: true, entrance: { opacity: '0.7' } })
+  view(0, 1)
+  await images[0].end()
+  await images[1].end()
   assert.deepEqual(drawn, [])
 })

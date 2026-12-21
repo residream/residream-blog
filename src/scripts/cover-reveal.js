@@ -37,10 +37,10 @@
       if (earlier && !job.visible && !printing) continue
       pending.delete(card)
       observer?.unobserve(card)
-      const animate = job.visible && !reduce.matches && !printing
+      const animate = job.visible && !printing
       const group = animate && card.closest('.animate')
       const fade = animate && (!group || getComputedStyle(group).opacity === '1')
-      if (fade && job.timed) duration ??= scrollY ? 120 : 180
+      if (fade && job.timed) duration ??= reduce.matches ? 100 : scrollY ? 120 : 180
       batch.push([job, fade])
     }
     // Read the scroll position once before any sibling changes styles.

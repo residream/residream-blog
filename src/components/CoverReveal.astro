@@ -64,8 +64,8 @@ import reveal from '../scripts/cover-reveal.js?raw'
     background: var(--cover-preview) center / cover;
   }
   @media (prefers-reduced-motion: reduce) {
-    [data-cover]::before {
-      transition: none;
+    [data-cover]:not([data-cover-state])::before {
+      transition-duration: var(--cover-duration, 100ms);
     }
   }
 </style>
