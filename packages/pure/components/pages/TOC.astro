@@ -31,6 +31,7 @@ const toc = generateToc(headings)
     element: HTMLAnchorElement
     progressBar: HTMLElement
     slug: string
+    outsideProgress?: number
   }
 
   interface HeadingProgress {
@@ -77,25 +78,33 @@ const toc = generateToc(headings)
 
     updatePositionAndStyle = () => {
       const windowHeight = window.innerHeight
-      const pageOffset =
-        window.scrollY - ((document.querySelector('#content') as HTMLElement)?.offsetTop || 0)
-      const postOffset =
-        ((document.querySelector('#content') as HTMLElement)?.offsetHeight || 0) + 127
+      const content = document.getElementById('content')
+      const pageOffset = window.scrollY - (content?.offsetTop || 0)
+      const postOffset = (content?.offsetHeight || 0) + 127
 
+      // Measure once per heading. Expanding a code block can change offsets at any time.
+      let top = this.headings[0]?.offsetTop
       this.headings.forEach((el, index) => {
-        const nextHeadingTop = this.headings[index + 1]?.offsetTop || postOffset
-        const range = [el.offsetTop - pageOffset, nextHeadingTop - pageOffset - el.offsetHeight]
-        const progress = (windowHeight - range[0]) / (range[1] - range[0])
+        const nextTop = this.headings[index + 1]?.offsetTop
+        const start = top - pageOffset
+        const end = (nextTop || postOffset) - pageOffset - el.offsetHeight
+        const progress = (windowHeight - start) / (end - start)
 
         this.headingProgress[el.id] = {
-          inView: range[0] < windowHeight && range[1] > 0,
+          inView: start < windowHeight && end > 0,
           progress: Math.max(0, Math.min(1, progress))
         }
+        top = nextTop
       })
 
-      this.tocLinks.forEach(({ element: el, progressBar: bar, slug }, i) => {
+      this.tocLinks.forEach((link, i) => {
+        const { element: el, progressBar: bar, slug } = link
         if (this.headingProgress[slug]) {
           const { inView, progress } = this.headingProgress[slug]
+          // Visible links also depend on their neighbours for the rounded ends.
+          if (!inView && link.outsideProgress === progress) return
+          link.outsideProgress = inView ? undefined : progress
+
           el.classList.toggle('highlight', inView)
           el.classList.toggle('highlight-bg-translucent', inView)
           el.classList.toggle(
