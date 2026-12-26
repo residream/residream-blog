@@ -332,6 +332,23 @@ span.katex-display {
   }
 }
 
+/* Keep a fast vertical gesture on the article as it crosses code samples. */
+body[data-code-scroll-y] #content .astro-code:not(.collapsed) > pre {
+  pointer-events: none;
+}
+
+#content .astro-code:not(.collapsed) > pre.code-page-scroll {
+  overflow: clip;
+  margin-bottom: var(--code-bar);
+  & > code {
+    margin-inline-start: calc(-1 * var(--code-offset));
+    & .line::before {
+      position: relative;
+      inset-inline-start: var(--code-offset);
+    }
+  }
+}
+
 /* Keep the preview inline. Skipped lines are still present for find-in-page.
    Without typed attributes the code stays in its original inline flow. */
 @supports (contain-intrinsic-height: auto calc(1lh * attr(data-lines type(<integer>)))) {
