@@ -15,12 +15,12 @@ function setup() {
   const events = new Map()
   const on = (name, callback) => events.set(name, callback)
   const attrs = new Set()
-  const wrapper = { querySelector: () => pre }
   class Element {
     closest(selector) {
       return selector.endsWith('> pre') ? pre : wrapper
     }
   }
+  const wrapper = Object.assign(new Element(), { querySelector: () => pre })
   const line = new Element()
   const pre = {
     parentElement: wrapper,
@@ -103,6 +103,58 @@ test('only recover a missed turn, never apply a native horizontal movement twice
     if (action === 'native') pre.scrollLeft -= 30
     if (action === 'navigate') reset()
     tick(16)
+    tick(16)
     assert.equal(pre.scrollLeft, action === 'navigate' ? 95 : 65)
   }
+})
+
+test('recover a delayed horizontal burst only until native scrolling resumes', () => {
+  const { pre, wheel, tick } = setup()
+  wheel()
+  wheel()
+  tick(900)
+  const turn = () => wheel({ deltaX: -10, deltaY: 1 })
+  turn()
+  turn()
+  tick(16)
+  tick(16)
+  assert.equal(pre.scrollLeft, 75)
+  turn()
+  tick(16)
+  tick(16)
+  assert.equal(pre.scrollLeft, 65)
+  turn()
+  tick(16)
+  pre.scrollLeft -= 10
+  tick(16)
+  turn()
+  tick(16)
+  tick(16)
+  assert.equal(pre.scrollLeft, 55)
+})
+
+test('a stale or cancelled turn does not scroll the line', () => {
+  for (const action of ['expired', 'cancelled', 'moved']) {
+    const { pre, wheel, tick } = setup()
+    wheel()
+    wheel()
+    tick(action === 'expired' ? 2100 : 200)
+    if (action === 'moved') pre.scrollLeft = 17
+    wheel({ deltaX: 30, deltaY: 0, defaultPrevented: action === 'cancelled' })
+    tick(16)
+    tick(16)
+    assert.equal(pre.scrollLeft, action === 'moved' ? 17 : 95)
+  }
+})
+
+test('keep the new column when a turn starts on the wrapper and continues on a line', () => {
+  const { pre, wheel, tick } = setup()
+  wheel()
+  wheel()
+  wheel({ target: pre.parentElement, deltaX: -10, deltaY: 1 })
+  assert.equal(pre.scrollLeft, 85)
+  wheel({ deltaX: -10, deltaY: 1 })
+  tick(16)
+  tick(16)
+  assert.equal(pre.scrollLeft, 75)
 })

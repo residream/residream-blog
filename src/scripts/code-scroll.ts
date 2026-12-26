@@ -37,20 +37,27 @@ function resumeLine(event: WheelEvent, target: Element) {
   // Some engines keep delivering the turn to the wrapper even after its
   // child is available again. The wrapper cannot scroll the code itself.
   if (target === pre.parentElement) {
-    if (underPointer()) pre.scrollBy({ left: event.deltaX, behavior: 'instant' })
+    if (underPointer()) {
+      pre.scrollBy({ left: event.deltaX, behavior: 'instant' })
+      if (handoff?.pre === pre) handoff.left = pre.scrollLeft
+    }
     return
   }
-  // For a wheel already targeting the pre, allow the browser to go first.
-  // Only recover the initial horizontal sample if the column did not move.
+  // Firefox may keep a whole sideways turn on the page after the fingers
+  // pause. Let native scrolling take over as soon as the column moves.
   const turn = handoff
-  if (!turn || turn.pre !== pre || performance.now() > until + 100) return
-  requestAnimationFrame(() => {
+  if (!turn || turn.pre !== pre || performance.now() > until + 1800) return
+  const recover = () => {
     if (turn !== handoff) return
-    handoff = undefined
-    if (!frame && !event.defaultPrevented && pre.scrollLeft === turn.left && underPointer()) {
-      pre.scrollBy({ left: event.deltaX, behavior: 'instant' })
+    if (frame || event.defaultPrevented || pre.scrollLeft !== turn.left || !underPointer()) {
+      handoff = undefined
+      return
     }
-  })
+    pre.scrollBy({ left: event.deltaX, behavior: 'instant' })
+    turn.left = pre.scrollLeft
+  }
+  // A compositor scroll can reach the main thread one frame after the wheel.
+  requestAnimationFrame(() => requestAnimationFrame(recover))
 }
 
 function followPage(event: WheelEvent) {
