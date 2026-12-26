@@ -19,7 +19,7 @@ rd-header {
     box-shadow: var(--rd-header-shadow);
   }
   &[data-show='false']:not(.expanded):not(:focus-within) {
-    transform: translateY(-5rem);
+    transform: translateY(var(--rd-header-hidden, -5rem));
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -39,6 +39,38 @@ rd-header {
   rd-header [data-rd-header-controls] {
     /* The brand and controls carry their own inline transitions. */
     transition: none !important;
+  }
+}
+
+/* Use a single reversible transition for the header. Direction changes during
+   a swipe can otherwise interrupt the slide or the short reduced-motion fade. */
+@property --rd-header-visibility {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 1;
+}
+@supports (animation-timeline: scroll()) {
+  rd-header[data-show='false']:not(.expanded):not(:focus-within) {
+    --rd-header-visibility: 0;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    rd-header {
+      transition-property: padding, --rd-header-visibility, margin-inline, border, background-color;
+    }
+    rd-header,
+    rd-header[data-show='false']:not(.expanded):not(:focus-within) {
+      transform: translateY(calc((1 - var(--rd-header-visibility)) * var(--rd-header-hidden, -5rem)));
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .rd-header {
+      opacity: var(--rd-header-visibility);
+      transition-property: background-color, border-color, box-shadow, --rd-header-visibility;
+    }
+    rd-header[data-show='false']:not(.expanded):not(:focus-within) {
+      opacity: var(--rd-header-visibility);
+      transition-property: --rd-header-visibility, transform;
+    }
   }
 }
 

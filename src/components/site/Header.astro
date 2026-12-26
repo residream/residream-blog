@@ -54,6 +54,7 @@ const localizedConfig = {
   /* Container units follow the reader's font size and the sticky header's inset. */
   .rd-header {
     container: navigation / inline-size;
+    --rd-header-hidden: calc(-100% - 2rem);
     flex-wrap: wrap;
     row-gap: 0.25rem;
   }
@@ -62,9 +63,6 @@ const localizedConfig = {
   }
   .rd-header #headerExpandContent {
     top: max(100%, 3rem);
-  }
-  .rd-header[data-show='false']:not(.expanded):not(:focus-within) {
-    transform: translateY(calc(-100% - 2rem));
   }
   .rd-header.expanded {
     /* Keep short menus above the floating table of contents and back-to-top controls. */
