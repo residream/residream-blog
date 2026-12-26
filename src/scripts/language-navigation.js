@@ -134,12 +134,45 @@ function linkFrom(event) {
     : null
 }
 
-async function load(target) {
+// Fetch immediately, but leave the main thread free for the first swipe.
+// Intent to switch languages takes priority over any ongoing scroll.
+// Leave room for a second flick after lifting a finger at the edge of the page.
+const scrollQuietMs = 500
+let lastScroll = performance.now()
+function waitForQuiet(job) {
+  if (performance.now() - lastScroll >= scrollQuietMs) return
+  return new Promise((resolve) => {
+    let timer
+    const resume = () => {
+      clearTimeout(timer)
+      job.controller.signal.removeEventListener('abort', resume)
+      job.resume = null
+      resolve()
+    }
+    const check = () => {
+      const remaining = scrollQuietMs + lastScroll - performance.now()
+      if (remaining > 0) timer = setTimeout(check, remaining)
+      else resume()
+    }
+    job.resume = resume
+    job.controller.signal.addEventListener('abort', resume, { once: true })
+    check()
+  })
+}
+
+async function load(target, background = false) {
   const path = normalizedPath(target.pathname)
   if (cache.has(path)) return cache.get(path)
-  if (request?.path === path) return request.promise
+  if (request?.path === path) {
+    if (!background) {
+      request.background = false
+      request.resume?.()
+    }
+    return request.promise
+  }
   request?.controller.abort()
   const controller = new AbortController()
+  const job = { path, controller, background }
   const timer = setTimeout(() => controller.abort(), 8000)
   const promise = (async () => {
     const response = await fetch(target.href, {
@@ -151,7 +184,11 @@ async function load(target) {
     const url = new URL(response.url)
     if (url.origin !== location.origin || normalizedPath(url.pathname) !== path)
       throw new Error('Translation redirected')
-    const doc = new DOMParser().parseFromString(await response.text(), 'text/html')
+    const html = await response.text()
+    clearTimeout(timer)
+    if (job.background && !controller.signal.aborted) await waitForQuiet(job)
+    if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError')
+    const doc = new DOMParser().parseFromString(html, 'text/html')
     if (
       !doc.getElementById('main-container') ||
       !matchingAssets(doc) ||
@@ -167,7 +204,8 @@ async function load(target) {
     clearTimeout(timer)
     if (request?.controller === controller) request = null
   })
-  request = { path, controller, promise }
+  job.promise = promise
+  request = job
   return promise
 }
 
@@ -242,14 +280,14 @@ async function switchLanguage(target, { traversal = false, position = null } = {
   }
 }
 
-function prefetch() {
+function prefetch(background = false) {
   const connection = navigator.connection
   if (document.hidden || connection?.saveData || /(^|-)2g$/.test(connection?.effectiveType || ''))
     return
   const link = document.querySelector('a[data-language-switch][href]')
   if (link) {
     const target = new URL(link.href)
-    if (paired(target)) void load(target).catch(() => {})
+    if (paired(target)) void load(target, background).catch(() => {})
   }
 }
 
@@ -263,10 +301,11 @@ for (const name of ['pointerover', 'focusin', 'pointerdown']) {
   )
 }
 const preloadOnIdle = () => {
-  if ('requestIdleCallback' in window) window.requestIdleCallback(prefetch, { timeout: 3000 })
+  if ('requestIdleCallback' in window)
+    window.requestIdleCallback(() => prefetch(true), { timeout: 3000 })
   else {
     // WebKit can start navigating before pagehide cancels an idle translation request.
-    const timer = setTimeout(prefetch, 1000)
+    const timer = setTimeout(() => prefetch(true), 1000)
     window.navigation?.addEventListener('navigate', () => clearTimeout(timer), { once: true })
   }
 }
@@ -316,6 +355,7 @@ window.addEventListener('popstate', (event) => {
 window.addEventListener(
   'scroll',
   () => {
+    lastScroll = performance.now()
     if (!usingHistory) return
     clearTimeout(historyTimer)
     historyTimer = setTimeout(remember, 150)
