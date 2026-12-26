@@ -129,10 +129,13 @@ span.katex-display {
           box-sizing: content-box;
           z-index: 2;
         }
-        &:last-child:empty,
-        &:last-child:has(> span:empty:only-child) {
-          display: none;
-        }
+      }
+      & .code-chunk {
+        display: contents;
+      }
+      & > .line:last-child:is(:empty, :has(> span:empty:only-child)),
+      & > .code-chunk:last-child > .line:last-child:is(:empty, :has(> span:empty:only-child)) {
+        display: none;
       }
     }
   }
@@ -302,6 +305,42 @@ span.katex-display {
    Paint it with the text, keeping distant collapsed examples deferred. */
 #content > .astro-code.collapsed:nth-child(-n + 8) pre {
   content-visibility: visible;
+}
+
+/* The pre owns horizontal scrolling. Nested rounded clips can send vertical
+   wheel input back to the main thread over every scrollable example. */
+.astro-code:not(.collapsed) {
+  overflow: visible !important;
+  & pre {
+    border-radius: 0;
+  }
+  /* Keep the controls above the sticky line numbers without promoting every
+     label and button to a separate layer. */
+  & .language,
+  & button.copy {
+    z-index: 3;
+  }
+  & pre code::before,
+  & .collapse-toggle {
+    border-end-start-radius: 0.75rem;
+  }
+  & .collapse-toggle {
+    border-end-end-radius: 0.75rem;
+  }
+  & pre::-webkit-scrollbar-track {
+    margin-inline: 0.75rem;
+  }
+}
+
+/* Keep the preview inline. Skipped lines are still present for find-in-page.
+   Without typed attributes the code stays in its original inline flow. */
+@supports (contain-intrinsic-height: auto calc(1lh * attr(data-lines type(<integer>)))) {
+  .astro-code.collapsed pre code > .code-chunk {
+    content-visibility: auto;
+    contain-intrinsic-height: auto calc(1lh * attr(data-lines type(<integer>)));
+    display: block;
+    counter-reset: step attr(data-start type(<integer>));
+  }
 }
 
 /* Scroll bar */

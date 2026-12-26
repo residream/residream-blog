@@ -120,8 +120,33 @@ export const addCopyButton = (timeout?: number): ShikiTransformer => {
 // Add a collapse button to the code block
 export const addCollapse = (displayLineCount?: number): ShikiTransformer => {
   const line = displayLineCount || 15
+  const chunkSize = 48
   return {
-    name: `shiki-transformer-add-collapse-v2-${line}`,
+    name: `shiki-transformer-add-collapse-v3-${line}`,
+    code(node) {
+      if (this.lines.length <= line + chunkSize) return
+      // Keep the preview inline. Group the rest without splitting a line from its newline.
+      const children = node.children
+      node.children = []
+      let seen = 0
+      let group: ReturnType<typeof h> | undefined
+      for (const child of children) {
+        if (child.type === 'element') {
+          if (seen >= line && (seen - line) % chunkSize === 0) {
+            const count = Math.min(chunkSize, this.lines.length - seen)
+            group = h('span', {
+              class: 'code-chunk',
+              'data-start': seen,
+              'data-lines': count
+            })
+            node.children.push(group)
+          }
+          seen++
+        }
+        const parent = group ?? node
+        parent.children.push(child)
+      }
+    },
     pre(node) {
       if (this.lines.length <= line) return
       node.properties = {
