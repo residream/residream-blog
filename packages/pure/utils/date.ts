@@ -1,6 +1,6 @@
 import config from 'virtual:config'
 
-const dateFormat = new Intl.DateTimeFormat(config.locale.dateLocale, config.locale.dateOptions)
+let dateFormat: Intl.DateTimeFormat | undefined
 
 export function getFormattedDate(
   date: string | number | Date,
@@ -14,5 +14,6 @@ export function getFormattedDate(
     })
   }
 
+  dateFormat ??= new Intl.DateTimeFormat(config.locale.dateLocale, config.locale.dateOptions)
   return dateFormat.format(new Date(date))
 }
