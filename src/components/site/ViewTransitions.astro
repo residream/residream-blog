@@ -1,21 +1,38 @@
 {/* Rendered only when `motion.viewTransitions` is on in site.config.ts */}
 
 <script is:inline>
-  addEventListener('pagereveal', (event) => {
-    if (!event.viewTransition) return
+  // Let the browser restore the saved position without a translated scroll anchor.
+  if (['back_forward', 'reload'].includes(performance.getEntriesByType('navigation')[0]?.type)) {
+    document.documentElement.setAttribute('data-page-resume', '')
+  }
+
+  // A pointer move can cancel the incoming transition before pagereveal.
+  // Observe it now, and also handle later navigations from the back/forward cache.
+  ;(() => {
     const root = document.documentElement
-    root.setAttribute('data-page-arrival', '')
-    const cleanup = () => root.removeAttribute('data-page-arrival')
-    event.viewTransition.ready
-      .then(async () => {
-        const entrances = Array.from(document.querySelectorAll('.animate')).flatMap((element) =>
-          element.getAnimations().map((animation) => animation.finished.catch(() => {}))
-        )
-        await Promise.all([event.viewTransition.finished, ...entrances])
-        cleanup()
-      }, cleanup)
-      .catch(cleanup)
-  })
+    let current
+    const watch = (transition) => {
+      if (!transition || transition === current) return
+      current = transition
+      root.setAttribute('data-page-arrival', '')
+      const cleanup = () => {
+        if (transition !== current) return
+        current = undefined
+        root.removeAttribute('data-page-arrival')
+      }
+      transition.ready
+        .then(async () => {
+          const entrances = Array.from(document.querySelectorAll('.animate')).flatMap((element) =>
+            element.getAnimations().map((animation) => animation.finished.catch(() => {}))
+          )
+          await Promise.all([transition.finished, ...entrances])
+          cleanup()
+        }, cleanup)
+        .catch(cleanup)
+    }
+    watch(document.activeViewTransition)
+    addEventListener('pagereveal', (event) => watch(event.viewTransition))
+  })()
 </script>
 
 <style is:inline>
@@ -23,19 +40,36 @@
     @view-transition {
       navigation: auto;
     }
+    html[data-page-resume]:not([data-language-arrival])
+      :is(#content-header, #content, #sidebar).animate,
+    html[data-page-resume]:not([data-language-arrival]) main > toc-heading.animate {
+      animation-name: fade-in-opacity;
+    }
+  }
+  /* Start both the normal entrance and the reduced opacity fade promptly.
+     Keeping the delays constant also avoids a second fade after navigation. */
+  html #content-header {
+    animation-delay: 0s;
+  }
+  html #content {
+    animation-delay: 16ms;
+  }
+  html #sidebar,
+  main > toc-heading.animate {
+    animation-delay: 32ms;
   }
   rd-header {
     view-transition-name: site-header;
   }
   ::view-transition-group(root) {
-    animation-duration: 0.08s;
+    animation-duration: 64ms;
   }
   ::view-transition-old(root) {
-    animation: page-leave 0.08s ease-out both;
+    animation: page-leave 32ms ease-out both;
     mix-blend-mode: normal;
   }
   ::view-transition-new(root) {
-    animation: page-reveal 0.08s step-end both;
+    animation: page-reveal 32ms cubic-bezier(0.42, 0, 1, 1) 32ms both;
     mix-blend-mode: normal;
   }
   /* Show only the destination header; compact and expanded snapshots must not overlap. */
@@ -49,19 +83,10 @@
   ::view-transition-new(site-header) {
     mix-blend-mode: normal;
   }
-  /* After the exit, keep the original 300ms entrance and its 50/100/150ms stagger. */
-  html[data-page-arrival] .animate {
+  /* Text can reflow outside .animate while fonts finish. Don't let the
+     browser correct a reader's first scroll during the page handoff. */
+  html[data-page-arrival] {
     overflow-anchor: none;
-    animation-delay: 80ms;
-  }
-  html[data-page-arrival] #content-header {
-    animation-delay: 130ms;
-  }
-  html[data-page-arrival] #content {
-    animation-delay: 180ms;
-  }
-  html[data-page-arrival] #sidebar {
-    animation-delay: 230ms;
   }
   @keyframes page-leave {
     to {
