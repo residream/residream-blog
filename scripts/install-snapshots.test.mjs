@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { installSnapshots } from './install-snapshots.ts'
+import { installClient, installSnapshots } from './install-snapshots.ts'
 
 const old = { generatedBy: 'site-ui', version: '0123456789abcdef' }
 const next = { ...old, version: 'fedcba9876543210' }
@@ -50,6 +50,92 @@ test('repeated runs retain prior versions and restore missing snapshot files', a
   assert.equal(await readFile(join(output, 'fonts/demo.woff2'), 'utf8'), 'font')
   for (const { assets } of snapshots)
     assert.equal(await readFile(join(assets, old.version, 'custom.txt'), 'utf8'), 'keep')
+})
+
+async function installed(t) {
+  const { snapshots, contents } = await example(t)
+  const targets = snapshots.slice(0, 2)
+  for (const [i, { path, assets }] of targets.entries()) {
+    const version = i ? 'bcdef0123456789a' : old.version
+    const root = join(assets, version)
+    await mkdir(root, { recursive: true })
+    await writeFile(join(root, 'style.css'), 'site ' + i)
+    await writeFile(join(root, 'client.js'), 'original')
+    await writeFile(
+      path,
+      JSON.stringify({
+        generatedBy: old.generatedBy,
+        version,
+        stylesheet: `/site-ui/${version}/style.css`,
+        client: `/site-ui/${version}/client.js`,
+        header: 'app ' + i,
+        footer: 'footer',
+        fontPreloads: [`/site-ui/${version}/fonts/example.woff2`]
+      })
+    )
+  }
+  return { targets, contents, before: await contents() }
+}
+
+test('client-only sync changes one URL, retains both styles and can restore its script', async (t) => {
+  const { targets, contents, before } = await installed(t)
+  const script = Buffer.from('updated')
+  await installClient(targets, old.generatedBy, script)
+  const [first, second] = await contents()
+  assert.match(first.client, /^\/site-ui\/[0-9a-f]{16}\/client\.js$/)
+  assert.notEqual(first.client, before[0].client)
+  assert.equal(second.client, first.client)
+  for (const [i, item] of [first, second].entries()) {
+    assert.deepEqual(item, { ...before[i], client: first.client })
+    const dir = targets[i].assets
+    assert.equal(await readFile(join(dir, item.version, 'style.css'), 'utf8'), 'site ' + i)
+    assert.equal(await readFile(join(dir, item.version, 'client.js'), 'utf8'), 'original')
+    assert.deepEqual(await readFile(join(dir, item.client.slice('/site-ui/'.length))), script)
+  }
+  const file = join(targets[0].assets, first.client.slice('/site-ui/'.length))
+  await rm(file)
+  await installClient(targets, old.generatedBy, script, assert.fail)
+  assert.deepEqual(await readFile(file), script)
+  await writeFile(file, 'other')
+  await assert.rejects(installClient(targets, old.generatedBy, script), /conflict/i)
+  assert.equal(await readFile(file, 'utf8'), 'other')
+})
+
+test('client-only sync keeps an identical full snapshot and rolls back a late failure', async (t) => {
+  const { targets, contents, before } = await installed(t)
+  await installClient(targets, old.generatedBy, Buffer.from('original'), assert.fail)
+  const client = Buffer.from('new')
+  await assert.rejects(
+    installClient(targets, old.generatedBy, client, async (from, to) => {
+      if (to === targets[1].path) throw new Error('second switch failed')
+      await rename(from, to)
+    }),
+    /second switch failed/
+  )
+  assert.deepEqual(await contents(), before)
+  await installClient(targets, old.generatedBy, client)
+  await installSnapshots(targets, files)
+  assert.deepEqual(await contents(), [next, next, null])
+})
+
+test('client-only sync requires a known snapshot with a valid client and stylesheet', async (t) => {
+  const { targets, before } = await installed(t)
+  const { path, assets } = targets[1]
+  const update = () => installClient(targets, old.generatedBy, Buffer.from('updated'))
+  await rm(path)
+  await assert.rejects(update, /existing UI snapshot/)
+  for (const invalid of [
+    { generatedBy: 'elsewhere' },
+    { stylesheet: '/other.css' },
+    { client: '/site-ui/../client.js' }
+  ]) {
+    await writeFile(path, JSON.stringify({ ...before[1], ...invalid }))
+    await assert.rejects(update, /manifest|snapshot/)
+  }
+  await writeFile(path, JSON.stringify(before[1]))
+  await rm(join(assets, before[1].version, 'style.css'))
+  await assert.rejects(update, /existing UI snapshot/)
+  assert.deepEqual(JSON.parse(await readFile(targets[0].path, 'utf8')), before[0])
 })
 
 test('a changed immutable file blocks the switch without overwriting it', async (t) => {
