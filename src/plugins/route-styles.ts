@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import type { AstroIntegration } from 'astro'
+
 import { coverPreviews } from './cover-previews.ts'
 
 // Match the final hashed files, not a particular post, slug or bundle name.
@@ -7,14 +8,48 @@ function commonStyles(pages: string[][]) {
   return (pages[0] ?? []).filter((path) => pages.every((links) => links.includes(path)))
 }
 
+const fontHint = /<link rel="preload" href="\/_astro\/fonts\/[\w.-]+\.woff2" as="font"[^>]*>/g
+
+// In Chrome on macOS, repeating font preloads during a cross-document
+// transition can delay wheel input by half a second. Keep the initial hints
+// where Astro put them. During a transition, start the same normal faces as
+// soon as their declarations are parsed, even if the CSS cache is empty.
+function prepareFontHints(html: string) {
+  const head = html.split('</head>', 1)[0]
+  if (!head.includes('@view-transition') || head.includes('<template data-font-hints>')) return html
+  const hints = head.match(fontHint)?.join('')
+  if (!hints || !head.includes(hints)) return html
+
+  // Only handle Astro's local family, without baking its hash into the source.
+  const faces = head.match(
+    /<style>@font-face\{font-family:([\w-]+);src:url\("([^"]+\.woff2)"\)[^<]*<\/style>/
+  )
+  if (!faces || !hints.includes('href="' + faces[2] + '"')) return html
+  const load =
+    '<script>if(document.activeViewTransition&&document.fonts){' +
+    'for(const f of document.fonts)if(f.family==="' +
+    faces[1] +
+    '"&&f.style==="normal")f.load().catch(()=>{})}</script>'
+
+  const links = html.replace(
+    hints,
+    '<template data-font-hints>' +
+      hints +
+      '</template>' +
+      '<script>if(!document.activeViewTransition){const t=document.currentScript.previousElementSibling;t.replaceWith(t.content)}</script>' +
+      '<noscript>' +
+      hints +
+      '</noscript>'
+  )
+  return links.replace(faces[0], () => faces[0] + load)
+}
+
 // Start fonts early and use their old position for the existing stylesheets.
 // A separate style preload can keep a failed response across WebKit reloads.
 function prioritizeHome(html: string, css: string[]) {
   const head = html.split('</head>', 1)[0]
   const viewport = head.match(/<meta [^>]*name="viewport"[^>]*>/)?.[0]
-  const fonts = head
-    .match(/<link rel="preload" href="\/_astro\/fonts\/[\w.-]+\.woff2" as="font"[^>]*>/g)
-    ?.join('')
+  const fonts = head.match(fontHint)?.join('')
   if (!viewport || !fonts || !css.length) return html
 
   const sheets = css.map((href) => `<link rel="stylesheet" href="${href}">`).join('')
@@ -50,6 +85,16 @@ export const routeStyles: AstroIntegration = {
       const preview = coverPreviews(dir)
       const entries = pages.flatMap(({ pathname }) => {
         const path = pathname.replace(/^\/|\/$/g, '')
+        // Legal and error pages share the typography but not the article hints.
+        if (/^(?:en\/)?(?:terms(?:\/[\w-]+)?|404)$/.test(path)) {
+          const file = new URL(path === '404' ? '404.html' : path + '/index.html', dir)
+          if (existsSync(file)) {
+            const html = readFileSync(file, 'utf8')
+            const output = prepareFontHints(html)
+            if (output !== html) writeFileSync(file, output)
+          }
+          return []
+        }
         if (
           !/^(?:en(?:\/|$))?(?:(?:blog|tags|archives|about|projects|links|search)(?:\/[\w-]+)*)?$/.test(
             path
@@ -80,6 +125,7 @@ export const routeStyles: AstroIntegration = {
         }
         let output = path === '/' || path === '/en' ? prioritizeHome(html, css) : html
         if (hints) output = output.replace('</head>', hints + '</head>')
+        output = prepareFontHints(output)
         output = await preview(output)
         if (output !== html) writeFileSync(file, output)
       }
