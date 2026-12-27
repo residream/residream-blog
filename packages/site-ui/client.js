@@ -145,6 +145,46 @@
         },
         options
       )
+      // Keep a navigation item in place while it is pressed. A drag off the link
+      // must still cancel the click, so leave pointer targeting to the browser.
+      this.addEventListener(
+        'pointerdown',
+        (event) => {
+          if (!event.isPrimary || event.button !== 0 || this.dataset.navPressed) return
+          if (!(event.target instanceof Element) || !event.target.closest('a, button')) return
+          this.dataset.navPressed = 'true'
+          const moving = (this.getAnimations?.({ subtree: true }) ?? []).filter(
+            (motion) =>
+              motion.playState === 'running' &&
+              'transitionProperty' in motion &&
+              /^(margin-|padding-|column-gap|transform$|--rd-header-visibility$)/.test(
+                String(motion.transitionProperty)
+              )
+          )
+          for (const motion of moving) {
+            // pause() alone may advance by another frame, past the edge of the link.
+            const at = motion.currentTime
+            motion.pause()
+            if (at !== null) motion.currentTime = at
+          }
+          const controller = new AbortController()
+          const options = { signal: controller.signal }
+          const release = () => {
+            controller.abort()
+            delete this.dataset.navPressed
+            for (const motion of moving) {
+              if (motion.playState === 'paused') motion.play()
+            }
+            this.dispatchEvent(new Event('rd:nav-release'))
+          }
+          this.controller.signal.addEventListener('abort', release, options)
+          this.addEventListener('pointerleave', release, options)
+          window.addEventListener('blur', release, options)
+          for (const name of ['pointerup', 'pointercancel', 'pagehide', 'dragstart'])
+            window.addEventListener(name, release, { ...options, capture: true })
+        },
+        { ...options, passive: true }
+      )
       window.addEventListener(
         'resize',
         () => {

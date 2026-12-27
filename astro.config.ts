@@ -52,7 +52,13 @@ export default defineConfig({
   output: 'static',
   compressHTML: true,
   vite: {
-    build: { sourcemap: false },
+    build: {
+      sourcemap: false,
+      // Register the header before the first swipe, without another request.
+      assetsInlineLimit(file) {
+        if (/(^|\/)ThemeProvider\.astro[_.].*\.js$/.test(file)) return true
+      }
+    },
     environments: {
       client: {
         build: {

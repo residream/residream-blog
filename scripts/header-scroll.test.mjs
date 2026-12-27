@@ -10,6 +10,14 @@ function setup() {
   const timeouts = new Map()
   let now = 0
   let siteHeader
+  class Element {
+    constructor(tag) {
+      this.tag = tag
+    }
+    closest(selector) {
+      return selector.split(',').some((name) => name.trim() === this.tag) ? this : null
+    }
+  }
   class Header extends EventTarget {
     dataset = {}
     classList = {
@@ -24,6 +32,8 @@ function setup() {
     window,
     document: new EventTarget(),
     HTMLElement: Header,
+    Element,
+    Event,
     AbortController,
     customElements: {
       get: () => undefined,
@@ -58,7 +68,17 @@ function setup() {
     window.dispatchEvent(new Event(type))
   }
   const state = () => [siteHeader.dataset.show === 'true', siteHeader.compact]
-  return { move, advance, state, timeouts, siteHeader }
+  function press(tag = 'a', button = 0, isPrimary = true) {
+    const event = new Event('pointerdown', { cancelable: true })
+    Object.defineProperty(event, 'target', { value: new Element(tag) })
+    siteHeader.dispatchEvent(Object.assign(event, { button, isPrimary }))
+    assert.equal(event.defaultPrevented, false)
+  }
+  function release(name = 'pointerup') {
+    const target = name === 'pointerleave' ? siteHeader : window
+    target.dispatchEvent(new Event(name))
+  }
+  return { move, advance, state, timeouts, siteHeader, press, release }
 }
 
 test('normal upward motion and a single quick return reveal the header immediately', () => {
@@ -106,30 +126,109 @@ test('another downward stroke supersedes a deferred reveal', () => {
 })
 
 test('a click holds the current geometry even when scrolling starts after pointerdown', () => {
-  const { move, state, siteHeader } = setup()
+  const { move, state, press, release } = setup()
   move(80)
-  siteHeader.dataset.navPressed = 'true'
+  press()
   move(0)
   assert.deepEqual(state(), [true, true])
-  delete siteHeader.dataset.navPressed
-  siteHeader.dispatchEvent(new Event('rd:nav-release'))
+  release()
   assert.deepEqual(state(), [true, false])
-  siteHeader.dataset.navPressed = 'true'
+  press('button')
   move(515, 610)
   assert.deepEqual(state(), [true, false])
-  delete siteHeader.dataset.navPressed
-  siteHeader.dispatchEvent(new Event('rd:nav-release'))
+  release()
   assert.deepEqual(state(), [false, true])
 })
 
 test('a pending reveal stays parked until the user finishes pressing', () => {
-  const { advance, state, siteHeader } = reverse()
-  siteHeader.dataset.navPressed = 'true'
+  const { advance, state, press, release } = reverse()
+  press()
   advance(300)
   assert.deepEqual(state(), [false, true])
-  delete siteHeader.dataset.navPressed
-  siteHeader.dispatchEvent(new Event('rd:nav-release'))
+  release()
   assert.deepEqual(state(), [true, false])
+})
+
+test('only primary presses on links and buttons hold the header', () => {
+  const { press, siteHeader } = setup()
+  press('div')
+  press('a', 2)
+  press('button', 0, false)
+  assert.equal(siteHeader.dataset.navPressed, undefined)
+  press('button')
+  assert.equal(siteHeader.dataset.navPressed, 'true')
+})
+
+test('a held link resumes after cancellation, leaving, or remounting', () => {
+  for (const name of [
+    'pointercancel',
+    'pointerleave',
+    'dragstart',
+    'blur',
+    'pagehide',
+    'disconnect'
+  ]) {
+    const { move, press, release, siteHeader, state } = setup()
+    press()
+    move(502)
+    assert.deepEqual(state(), [true, false], name)
+    if (name === 'disconnect') {
+      siteHeader.disconnectedCallback()
+      siteHeader.connectedCallback()
+      move(620)
+    } else release(name)
+    assert.equal(siteHeader.dataset.navPressed, undefined, name)
+    assert.deepEqual(state(), [false, true], name)
+    press()
+    move(0)
+    assert.deepEqual(state(), [false, true], name)
+    release()
+    assert.deepEqual(state(), [true, false], name)
+  }
+})
+
+test('only moving geometry pauses at the current time and resumes once', () => {
+  const { press, release, siteHeader } = setup()
+  const stopped = []
+  const resumed = []
+  const animation = (transitionProperty, playState = 'running') => ({
+    transitionProperty,
+    playState,
+    currentTime: 12,
+    pause() {
+      stopped.push(transitionProperty)
+      this.playState = 'paused'
+      this.currentTime = 27
+    },
+    play() {
+      resumed.push(transitionProperty)
+      this.playState = 'running'
+    }
+  })
+  const properties = [
+    'margin-inline-start',
+    'padding-right',
+    'column-gap',
+    'transform',
+    '--rd-header-visibility'
+  ]
+  const moving = properties.map((name) => animation(name))
+  siteHeader.getAnimations = ({ subtree }) => {
+    assert.equal(subtree, true)
+    return [
+      ...moving,
+      animation('color'),
+      animation('transform', 'paused'),
+      { playState: 'running' }
+    ]
+  }
+  press()
+  press()
+  assert.deepEqual(stopped, properties)
+  assert.ok(moving.every((effect) => effect.currentTime === 12))
+  release('blur')
+  release()
+  assert.deepEqual(resumed, properties)
 })
 
 test('restored reading position or disconnection cancels pending work', () => {
