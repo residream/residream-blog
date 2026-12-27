@@ -15,7 +15,7 @@ const { posts, class: className } = Astro.props
 const shortList = posts.length <= 2
 ---
 
-<ul class={className}>
+<ul data-post-list class={className}>
   {
     posts.map((post, index) => (
       <PostPreview {post} detailed eager={index < 2} shortList={shortList} />
@@ -24,3 +24,52 @@ const shortList = posts.length <= 2
 </ul>
 
 <CoverReveal />
+
+<script>
+  // Don't animate every card that passes under a stationary pointer.
+  // Only the hover transition waits. Links remain native and clickable.
+  if (matchMedia('(any-hover: hover)').matches) {
+    let list: Element | null | undefined
+    let until = 0
+    let timer: number | undefined
+    const reset = () => {
+      if (!list) return
+      clearTimeout(timer)
+      list.removeAttribute('data-list-scrolling')
+      list = undefined
+      timer = undefined
+    }
+    const settle = () => {
+      const wait = until - performance.now()
+      if (wait > 0) timer = window.setTimeout(settle, wait)
+      else reset()
+    }
+    addEventListener(
+      'scroll',
+      () => {
+        until = performance.now() + 100
+        if (timer !== undefined) return
+        list = document.querySelector('[data-post-list]')
+        if (!list) return
+        list.setAttribute('data-list-scrolling', '')
+        timer = window.setTimeout(settle, 100)
+      },
+      { passive: true }
+    )
+    addEventListener('pagehide', reset)
+    addEventListener('pointermove', reset, { passive: true })
+    addEventListener('pointerdown', reset, { passive: true })
+    document.addEventListener('focusin', reset)
+    document.addEventListener('rd:before-language-change', reset)
+  }
+</script>
+
+<style is:inline>
+  @media (any-hover: hover) {
+    [data-list-scrolling]
+      .post-preview:hover
+      :is(a, .cover-image, .preview-redirect, .preview-redirect *) {
+      transition-delay: 140ms;
+    }
+  }
+</style>
