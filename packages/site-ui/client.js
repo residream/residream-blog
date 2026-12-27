@@ -80,22 +80,68 @@
         },
         options
       )
-      const scroll = () => {
-        const current = window.scrollY
-        if (current === previous) return
-        this.classList.toggle('not-top', current > 20)
-        // Assigning an unchanged value still records a DOM mutation
-        const show = String(current < 350 || current < previous)
-        if (this.dataset.show !== show) this.dataset.show = show
-        previous = current
+      // Returning to the top should reveal the header at once. Only defer
+      // reopening it during a burst of repeated, fast direction changes.
+      let lastTime = 0
+      let lastUp = -Infinity
+      let reversingUntil = 0
+      let holdUntil = 0
+      let timer
+      let show = true
+      const apply = () => {
+        // Inertia can begin or reverse a transition after pointerdown.
+        if (this.dataset.navPressed) return
+        const ready = performance.now() >= holdUntil
+        if (ready || previous > 20) this.classList.toggle('not-top', previous > 20)
+        if ((ready || !show) && this.dataset.show !== String(show)) this.dataset.show = String(show)
       }
+      const settle = () => {
+        const wait = holdUntil - performance.now()
+        if (wait > 0) timer = setTimeout(settle, wait)
+        else {
+          timer = undefined
+          apply()
+        }
+      }
+      const cancel = () => {
+        clearTimeout(timer)
+        timer = undefined
+        lastTime = holdUntil = reversingUntil = 0
+        lastUp = -Infinity
+      }
+      const scroll = () => {
+        const current = Math.max(0, window.scrollY)
+        if (previous === current) return
+        const now = performance.now()
+        const delta = current - previous
+        const elapsed = now - lastTime
+        lastTime = now
+        previous = current
+        show = current < 350 || delta < 0
+        const fast = Math.abs(delta) > Math.max(8, Math.min(elapsed, 40)) * 1.6
+        if (fast && delta < 0) lastUp = now
+        if (fast && delta > 0 && now - lastUp < 450) reversingUntil = now + 450
+        if (now < reversingUntil) {
+          if (fast) holdUntil = now + 150
+          // Trackpads often start a fast swipe with a single small delta.
+          else if (elapsed > 55 && delta < 0 && this.dataset.show === 'false')
+            holdUntil = Math.max(holdUntil, now + 40)
+        }
+        apply()
+        if (now < holdUntil && timer === undefined) {
+          timer = setTimeout(settle, holdUntil - now)
+        }
+      }
+      this.addEventListener('rd:nav-release', apply, options)
+      this.controller.signal.addEventListener('abort', cancel, { once: true })
       window.addEventListener('scroll', scroll, { ...options, passive: true })
       window.addEventListener(
         'rd:scroll-restored',
         () => {
-          previous = window.scrollY
-          this.classList.toggle('not-top', previous > 20)
-          this.dataset.show = 'true'
+          cancel()
+          previous = Math.max(0, window.scrollY)
+          show = true
+          apply()
         },
         options
       )
