@@ -145,6 +145,47 @@ const localizedConfig = {
 </style>
 
 <script>
+  // Keep a navigation item in place while it is pressed. A drag off the link
+  // must still cancel the click, so leave pointer targeting to the browser.
+  const header = document.querySelector<HTMLElement>('rd-header')
+  header?.addEventListener(
+    'pointerdown',
+    (event) => {
+      if (!event.isPrimary || event.button !== 0 || header.dataset.navPressed) return
+      if (!(event.target instanceof Element) || !event.target.closest('a, button')) return
+      header.dataset.navPressed = 'true'
+      const moving = (header.getAnimations?.({ subtree: true }) ?? []).filter(
+        (motion) =>
+          motion.playState === 'running' &&
+          'transitionProperty' in motion &&
+          /^(margin-|padding-|column-gap|transform$|--rd-header-visibility$)/.test(
+            String(motion.transitionProperty)
+          )
+      )
+      for (const motion of moving) {
+        // pause() alone may advance by another frame, past the edge of the link.
+        const at = motion.currentTime
+        motion.pause()
+        if (at !== null) motion.currentTime = at
+      }
+      const controller = new AbortController()
+      const options = { signal: controller.signal }
+      const release = () => {
+        controller.abort()
+        delete header.dataset.navPressed
+        for (const motion of moving) {
+          if (motion.playState === 'paused') motion.play()
+        }
+        header.dispatchEvent(new Event('rd:nav-release'))
+      }
+      header.addEventListener('pointerleave', release, options)
+      window.addEventListener('blur', release, options)
+      for (const name of ['pointerup', 'pointercancel', 'pagehide', 'dragstart'])
+        window.addEventListener(name, release, { ...options, capture: true })
+    },
+    { passive: true }
+  )
+
   // The shared header focuses the first link with preventScroll. Clear any
   // previous menu scroll position after the toggle has expanded the drawer.
   document.addEventListener('click', (event) => {
