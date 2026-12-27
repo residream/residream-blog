@@ -51,7 +51,7 @@ export function renderHeader(
 ) {
   const app = !navigation
   const c = (value: string) => classes(value, app)
-  const brand = `<a class="rd-brand ${c('z-30 text-xl font-medium group-[.not-top]:ms-2 sm:group-[.not-top]:ms-3')}" style="transition:margin-inline 0.3s" href="${url(homePath, origin)}" aria-label="Brand">${escape(config.title)}</a>`
+  const brand = `<a class="rd-brand ${c('z-30 text-xl font-medium group-[.not-top]:ms-2 sm:group-[.not-top]:ms-3')}" style="transition:margin-inline-start 0.3s" href="${url(homePath, origin)}" aria-label="Brand">${escape(config.title)}</a>`
   const languageTitle = language?.href
     ? language.locale === 'en'
       ? '切换到中文（zh-CN）'

@@ -5,7 +5,8 @@ rd-header {
   transition:
     padding 0.3s,
     transform 0.3s,
-    margin-inline 0.3s,
+    margin-inline-start 0.3s,
+    margin-inline-end 0.3s,
     border 0.15s,
     background-color 0.15s;
 
@@ -55,7 +56,9 @@ rd-header {
   }
   @media (prefers-reduced-motion: no-preference) {
     rd-header {
-      transition-property: padding, --rd-header-visibility, margin-inline, border, background-color;
+      transition-property:
+        padding, --rd-header-visibility, margin-inline-start, margin-inline-end, border,
+        background-color;
     }
     rd-header,
     rd-header[data-show='false']:not(.expanded):not(:focus-within) {
