@@ -85,6 +85,22 @@
       if (plain) card.style.removeProperty('--inline-width')
     }
     const ready = async () => {
+      // A failed responsive source does not make the browser try img.src.
+      // Keep this slot in order while the original loads, with one fallback.
+      if (
+        !image.naturalWidth &&
+        inline &&
+        card.tagName === 'PICTURE' &&
+        image.currentSrc !== image.src
+      ) {
+        const source = card.querySelector('source')
+        if (source) {
+          image.addEventListener('load', ready)
+          image.addEventListener('error', ready)
+          source.remove()
+          return
+        }
+      }
       image.removeEventListener('load', ready)
       image.removeEventListener('error', ready)
       start(card)

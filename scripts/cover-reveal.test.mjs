@@ -169,6 +169,27 @@ test('illustration errors restore alt text and release the next loaded figure', 
   assert.deepEqual(drawn, [])
 })
 
+test('a failed picture waits for its original and never retries that original', async () => {
+  for (const success of [true, false]) {
+    const { images, view, states } = setup({ kind: 'inline' })
+    view(0, 1)
+    const card = images[0].parentElement
+    let removed = 0
+    card.tagName = 'PICTURE'
+    card.querySelector = () => (removed ? null : { remove: () => removed++ })
+    images[0].currentSrc = 'variant.webp'
+    images[0].src = 'original.webp'
+    await images[1].end()
+    await images[0].end(false)
+    assert.equal(removed, 1)
+    assert.deepEqual(states().slice(0, 2), ['inline', 'inline'])
+    images[0].currentSrc = images[0].src
+    await images[0].end(success)
+    assert.equal(removed, 1)
+    assert.deepEqual(states().slice(0, 2), [undefined, undefined])
+  }
+})
+
 test('a hung request cannot hold ready images indefinitely', async () => {
   const { images, states, view, advance } = setup()
   view(0, 1)

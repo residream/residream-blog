@@ -25,6 +25,30 @@ const { selector = config.integ.mediumZoom.selector, background = 'hsl(var(--bac
       const { selector = '', background } = this.dataset
       const zoom = mediumZoom(selector, { background })
       this.zoom = zoom
+      zoom.on('open', (event) => {
+        // WebKit may fetch an already displayed picture again when the zoom
+        // clone starts with a different fallback. Match it only for cloning.
+        const image = event.target
+        if (
+          !(image instanceof HTMLImageElement) ||
+          !image.parentElement?.matches('picture[data-cover="inline"]')
+        )
+          return
+        const fallback = image.getAttribute('src')
+        const current = image.currentSrc
+        if (
+          !fallback ||
+          !current ||
+          current === image.src ||
+          !image.complete ||
+          !image.naturalWidth
+        )
+          return
+        image.src = current
+        queueMicrotask(() => {
+          if (image.src === current) image.setAttribute('src', fallback)
+        })
+      })
       document.addEventListener('rd:language-change', () => {
         zoom.detach(...zoom.getImages().filter((image) => !image.isConnected))
         zoom.attach(selector)

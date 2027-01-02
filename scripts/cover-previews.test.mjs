@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -31,6 +31,40 @@ test('only add small inline previews to marked covers and reuse them across page
   assert.equal(await preview(html), html)
   await writeFile(file, await make('#fefefe'))
   for (const kind of ['hero', 'project']) assert.ok((await preview(element(kind))).includes(url[0]))
+})
+
+test('large figures keep the original source and reserve the same space at every density', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'responsive-figure-'))
+  t.after(async () => rm(dir, { recursive: true, force: true }))
+  const preview = coverPreviews(pathToFileURL(dir + '/'))
+  await mkdir(join(dir, '_astro'))
+  const path = join(dir, '_astro', 'figure.webp')
+  const width = 1600
+  const height = 700
+  const pixels = Buffer.alloc(width * height * 3)
+  for (let i = 0; i < pixels.length; i++) pixels[i] = (i * 7 + (i >> 3)) % 253
+  const original = await sharp(pixels, { raw: { width, height, channels: 3 } })
+    .webp()
+    .toBuffer()
+  await writeFile(path, original)
+  const img =
+    '<img class="zoomable" width="1600" height="700" loading="lazy" alt="Diagram" src="/_astro/figure.webp">'
+  const html = await preview('<p>' + img + '</p>')
+  assert.match(html, /<picture data-cover="inline"/)
+  assert.match(html, /sizes="125vw"/)
+  assert.match(html, /aspect-ratio:1600\/700/)
+  assert.ok(html.includes('alt="Diagram" src="/_astro/figure.webp"'))
+  assert.ok(html.includes('/_astro/figure.webp 1600w'))
+  const [, href] = html.match(/srcset="(\/_astro\/figure-800\.[a-f0-9]+\.webp) 800w/)
+  const small = await readFile(join(dir, href))
+  assert.equal((await sharp(small).metadata()).width, 800)
+  assert.ok(small.length < original.length)
+  assert.deepEqual(await readFile(path), original)
+  assert.equal(await preview(html), html)
+  for (const attr of ['style="width:100%"', 'srcset="x.webp 2x"', 'data-zoom-src="/large.png"']) {
+    const custom = img.replace('<img ', '<img ' + attr + ' ')
+    assert.ok(!(await preview('<p>' + custom + '</p>')).includes('<picture'))
+  }
 })
 
 test('preview isolated local illustrations without changing the image or reprocessing it', async (t) => {

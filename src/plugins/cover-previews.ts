@@ -1,16 +1,19 @@
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
 
+import { figureSources } from './figure-sources.ts'
+
 // Read only completed local build assets, once per cover across pages and languages.
 export function coverPreviews(dir: URL) {
   const covers = new Map<string, string>()
   const figures = new Map<string, string>()
+  const sizes = figureSources(dir)
   const cover =
     /<(?:a|div)\b(?![^>]*\sstyle=)[^>]*\sdata-cover="(?:list|project|hero)"(?=[^>]*>\s*<img\b[^>]*?\ssrc="(\/_astro\/[\w.-]+\.webp)")/g
 
   // Standalone illustrations use a smaller preview since there can be dozens in one post.
   const illustration =
-    /<p(?=>\s*<img\b(?=[^>]*\sclass="zoomable")(?=[^>]*\swidth="(\d+)")[^>]*\ssrc="(\/_astro\/[\w.-]+\.webp)"[^>]*>\s*<\/p>)/g
+    /<p>(\s*<img\b(?=[^>]*\sclass="zoomable")(?=[^>]*\swidth="(\d+)")[^>]*\ssrc="(\/_astro\/[\w.-]+\.webp)"[^>]*>\s*)<\/p>/g
 
   async function thumbnail(path: string, inline = false) {
     const cache = inline ? figures : covers
@@ -35,11 +38,25 @@ export function coverPreviews(dir: URL) {
       )
     }
     if (!html.includes('class="zoomable"')) return html
-    for (const [, , path] of html.matchAll(illustration)) await thumbnail(path, true)
-    return html.replace(
-      illustration,
-      (_, width, path) =>
-        `<p data-cover="inline" style="--inline-width:${width}px;--cover-preview:${figures.get(path)}"`
-    )
+    const sources = new Map<string, string>()
+    for (const [, image, width, path] of html.matchAll(illustration)) {
+      await thumbnail(path, true)
+      if (
+        !image.includes(' loading="lazy"') ||
+        /\s(?:style|srcset|sizes|data-zoom-src)=/.test(image)
+      )
+        continue
+      const height = Number(image.match(/\sheight="(\d+)"/)?.[1])
+      const src = await sizes(path, Number(width), height)
+      if (src) sources.set(image, src)
+    }
+    return html.replace(illustration, (_, image: string, width: string, path: string) => {
+      const style = `--inline-width:${width}px;--cover-preview:${figures.get(path)}`
+      const source = sources.get(image)
+      if (!source) return `<p data-cover="inline" style="${style}">${image}</p>`
+      const height = image.match(/\sheight="(\d+)"/)![1]
+      const stable = image.replace('<img ', `<img style="aspect-ratio:${width}/${height}" `)
+      return `<p><picture data-cover="inline" style="margin:0;${style}">${source}${stable}</picture></p>`
+    })
   }
 }
