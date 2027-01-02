@@ -39,7 +39,7 @@ async function withIndex(run, scope = session()) {
   const index = scope.index ?? start(scope)
   if (!index.api) {
     if (!scope.create) {
-      if (scope.lang === primary && createInstance) scope.create = createInstance
+      if (scope.lang === primary && !scope.retry && createInstance) scope.create = createInstance
       else {
         // The primary import above counts as the first attempt.
         if (scope.lang === primary && !scope.retry) throw new Error('Search module unavailable')
@@ -69,6 +69,7 @@ function track(operation) {
 async function discard(scope) {
   const previous = scope.index
   scope.index = undefined
+  scope.create = undefined
   scope.retry = true
   if (previous?.api)
     await bounded(Promise.resolve().then(() => previous.api.destroy()), 4500).catch(() => {})

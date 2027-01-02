@@ -5,7 +5,7 @@ import { join } from 'node:path'
 // index. The public API then returns a successful (possibly empty) search.
 // Keep the workaround confined to the generated browser and worker bundles.
 // Recheck the upstream behavior before applying it to another format.
-export function surfaceSearchErrors(source: string) {
+export function surfaceSearchErrors(source: string, main = true) {
   if (!source.startsWith('const pagefind_version="1.5.2";'))
     throw new Error('Check Pagefind error handling before upgrading its runtime')
 
@@ -14,9 +14,17 @@ export function surfaceSearchErrors(source: string) {
     source = source.replace(pattern, replacement)
   }
 
+  // Only a replacement index should bypass cached error responses. Carry
+  // the flag to its worker without changing the URL of any index shard.
+  const origin = main ? 'import.meta.url' : 'self.location.href'
+  const retry = `new URL(${origin}).searchParams.has("retry")`
+  if (main)
+    replaceOnce(/\x60\$\{basePath\}pagefind-worker\.js\x60/g, '$&+(' + retry + '?"?retry=1":"")')
   replaceOnce(
     /queued\.resolve\(await fetch\(queued\.input\)\);/g,
-    'const response=await fetch(queued.input,{signal:AbortSignal.timeout?.(8000)});' +
+    'const response=await fetch(queued.input,{signal:AbortSignal.timeout?.(8000),cache:' +
+      retry +
+      '?"reload":"default"});' +
       'if(!response.ok)throw new Error("Pagefind resource unavailable");queued.resolve(response);'
   )
   replaceOnce(
@@ -50,6 +58,6 @@ export function surfaceSearchErrors(source: string) {
 export async function prepareSearchRuntime(dir: string) {
   for (const name of ['pagefind.js', 'pagefind-worker.js']) {
     const path = join(dir, name)
-    await writeFile(path, surfaceSearchErrors(await readFile(path, 'utf8')))
+    await writeFile(path, surfaceSearchErrors(await readFile(path, 'utf8'), name === 'pagefind.js'))
   }
 }

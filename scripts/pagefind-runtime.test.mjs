@@ -42,9 +42,11 @@ test('listing documents does not block on word shards, and the next query reads 
   const { root, dir } = await build(t)
   await writeFile(join(root, 'package.json'), '{"type":"module"}')
   const requests = []
-  t.mock.method(globalThis, 'fetch', async (url) => {
+  const wordCacheModes = []
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
     const path = new URL(url, 'https://local.invalid').pathname
     assert.ok(path.startsWith('/pagefind/'))
+    if (path.endsWith('.pf_index')) wordCacheModes.push(options.cache)
     requests.push(path)
     return new Response(await readFile(join(root, path)))
   })
@@ -62,6 +64,14 @@ test('listing documents does not block on word shards, and the next query reads 
   )
   assert.ok(shards().length > 0)
   assert.equal(new Set(shards()).size, shards().length)
+  assert.ok(wordCacheModes.every((mode) => mode === 'default'))
+
+  wordCacheModes.length = 0
+  const retry = await import(pathToFileURL(join(dir, 'pagefind.js')).href + '?retry=1')
+  const recovered = retry.createInstance({ basePath: '/pagefind/', language: 'en' })
+  t.after(() => recovered.destroy())
+  assert.equal((await recovered.search('example')).results.length, 1)
+  assert.ok(wordCacheModes.length && wordCacheModes.every((mode) => mode === 'reload'))
 })
 
 test('only programs are versioned, independently of article updates', async (t) => {
