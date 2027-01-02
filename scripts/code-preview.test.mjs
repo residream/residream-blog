@@ -2,7 +2,22 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { h } from 'hastscript'
 
-import { addCollapse } from '../src/plugins/shiki-custom-transformers.ts'
+import { addCollapse, updateStyle } from '../src/plugins/shiki-custom-transformers.ts'
+
+test('code focus follows the scroller without introducing a second tab stop', () => {
+  for (const [name, value] of [
+    ['tabindex', '0'],
+    ['tabIndex', -1],
+    ['tabIndex', undefined]
+  ]) {
+    const outer = h('pre', h('code', 'example'))
+    if (value !== undefined) outer.properties[name] = value
+    updateStyle().pre(outer)
+    assert.equal(outer.children[0].tagName, 'pre')
+    assert.equal(outer.children[0].properties[name], value)
+    assert.equal(outer.properties[name], undefined)
+  }
+})
 
 function highlight(count) {
   const lines = Array.from({ length: count }, (_, i) =>

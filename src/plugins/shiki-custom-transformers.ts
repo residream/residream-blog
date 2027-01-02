@@ -20,9 +20,15 @@ function parseMetaString(str = '') {
 // Nest a div in the outer layer
 export const updateStyle = (): ShikiTransformer => {
   return {
-    name: 'shiki-transformer-update-style',
+    name: 'shiki-transformer-update-style-v2',
     pre(node) {
       const container = h('pre', node.children)
+      // Keep the existing tab stop on the element that scrolls horizontally.
+      for (const key of ['tabindex', 'tabIndex']) {
+        if (!(key in node.properties)) continue
+        container.properties[key] = node.properties[key]
+        delete node.properties[key]
+      }
       node.children = [container]
       node.tagName = 'div'
     }
