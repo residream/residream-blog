@@ -64,6 +64,11 @@ if (clientOnly) {
   const { renderFooter, renderHeader } = await import('../packages/site-ui/render')
   const { theme } = await import('../src/site.config')
   const config = theme as SiteConfig
+  // Sub-sites are built independently. Keep the year out of their saved HTML.
+  const footerConfig = {
+    ...config,
+    footer: { ...config.footer, year: config.footer.year?.replace(/^© \d{4}$/, '© {{year}}') }
+  }
   const { css, fonts } = await buildSiteUI(root, config)
   const bootstrap = await readFile(join(source, 'bootstrap.js'), 'utf8')
   // The app list and inline header/footer are not part of the cached files.
@@ -94,7 +99,7 @@ if (clientOnly) {
         navigation: false,
         pageTitle: site.title
       }),
-      footer: renderFooter(config, 'https://residream.com', site)
+      footer: renderFooter(footerConfig, 'https://residream.com', site)
     }
     return { ...destination(site), manifest }
   })
