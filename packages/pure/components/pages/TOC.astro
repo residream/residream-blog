@@ -46,6 +46,7 @@ const toc = generateToc(headings)
     controller?: AbortController
     resizeObserver?: ResizeObserver
     frame = 0
+    visible = true
 
     refresh = () => {
       this.disconnectedCallback()
@@ -54,7 +55,7 @@ const toc = generateToc(headings)
 
     // Coalesce scroll, resize and layout changes into at most one update per frame
     scheduleUpdate = () => {
-      if (this.frame) return
+      if (this.frame || !this.visible) return
       this.frame = requestAnimationFrame(() => {
         this.frame = 0
         this.updatePositionAndStyle()
@@ -173,10 +174,18 @@ const toc = generateToc(headings)
       // Scrolling and layout changes (images, fonts, expanded code blocks) move the headings
       window.addEventListener('scroll', this.scheduleUpdate, { signal, passive: true })
       window.addEventListener('resize', this.scheduleUpdate, { signal })
-      this.resizeObserver = new ResizeObserver(this.scheduleUpdate)
+      // A closed narrow-screen drawer does not need heading geometry on each scroll.
+      const sidebar = this.closest('#sidebar')
+      this.visible = !sidebar || sidebar.getClientRects().length > 0
+      this.resizeObserver = new ResizeObserver((entries) => {
+        const box = entries.find((entry) => entry.target === sidebar)
+        if (box) this.visible = box.contentRect.width > 0
+        this.scheduleUpdate()
+      })
       this.resizeObserver.observe(document.body)
+      if (sidebar) this.resizeObserver.observe(sidebar)
       document.addEventListener('rd:language-change', this.refresh, { signal })
-      this.updatePositionAndStyle()
+      if (this.visible) this.updatePositionAndStyle()
     }
 
     disconnectedCallback() {
