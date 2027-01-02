@@ -38,6 +38,11 @@ const text = rawText.endsWith('#') ? rawText.slice(0, -1) : rawText
 </li>
 
 <style>
+  :global(html:not(.dark)) a.toc-item.highlight:not(:hover) {
+    /* The article accent wins when present. Only deepen the default fallback. */
+    --primary: 200 29% 41%;
+  }
+
   .toc-progress.highlight-bg {
     background-color: hsl(var(--primary));
   }
