@@ -122,7 +122,7 @@ export const addCollapse = (displayLineCount?: number): ShikiTransformer => {
   const line = displayLineCount || 15
   const chunkSize = 48
   return {
-    name: `shiki-transformer-add-collapse-v3-${line}`,
+    name: `shiki-transformer-add-collapse-v4-${line}`,
     code(node) {
       if (this.lines.length <= line + chunkSize) return
       // Keep the preview inline. Group the rest without splitting a line from its newline.
@@ -148,7 +148,16 @@ export const addCollapse = (displayLineCount?: number): ShikiTransformer => {
       }
     },
     pre(node) {
-      if (this.lines.length <= line) return
+      if (this.lines.length <= line) {
+        // A trailing blank line can be hidden by the theme. Only reserve a
+        // height when the last line contributes to the rendered block.
+        const pre = node.children.find(
+          (child) => child.type === 'element' && child.tagName === 'pre'
+        )
+        if (pre?.type === 'element' && this.tokens.at(-1)?.some((token) => token.content))
+          pre.properties['data-code-lines'] = this.lines.length
+        return
+      }
       node.properties = {
         ...node.properties,
         class: `${(node.properties?.class as string) || ''} collapsed`

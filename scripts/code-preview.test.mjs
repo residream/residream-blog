@@ -17,6 +17,20 @@ function highlight(count) {
   return { original, children: code.children }
 }
 
+test('only short code with a visible last line can reserve its offscreen height', () => {
+  for (const n of [1, 8, 15, 16]) {
+    const lines = Array.from({ length: n }, () => h('span.line', 'x'))
+    for (const blank of [false, true]) {
+      const tokens = lines.map((_, i) => (blank && i === n - 1 ? [] : [{ content: 'x' }]))
+      const pre = h('pre', h('code', lines))
+      const block = h('div', [h('span.title', 'Title'), pre])
+      addCollapse(15).pre.call({ lines, tokens }, block)
+      assert.equal(pre.properties['data-code-lines'], !blank && n <= 15 ? n : undefined)
+      assert.equal(block.children[0].properties['data-code-lines'], undefined)
+    }
+  }
+})
+
 test('short code examples keep the original inline structure', () => {
   for (const count of [1, 15, 16, 63]) {
     const { children, original } = highlight(count)
