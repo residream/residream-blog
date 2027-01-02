@@ -3,6 +3,7 @@ import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { pathToFileURL } from 'node:url'
 import * as pagefind from 'pagefind'
 
 import {
@@ -35,6 +36,32 @@ test('the installed Pagefind emits the expected worker and browser code', async 
     assert.throws(() => surfaceSearchErrors(code), /Unexpected Pagefind runtime/)
     assert.throws(() => surfaceSearchErrors('changed version'), /upgrading/)
   }
+})
+
+test('listing documents does not block on word shards, and the next query reads them', async (t) => {
+  const { root, dir } = await build(t)
+  await writeFile(join(root, 'package.json'), '{"type":"module"}')
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    const path = new URL(url, 'https://local.invalid').pathname
+    assert.ok(path.startsWith('/pagefind/'))
+    requests.push(path)
+    return new Response(await readFile(join(root, path)))
+  })
+  const runtime = await import(pathToFileURL(join(dir, 'pagefind.js')).href)
+  const api = runtime.createInstance({ basePath: '/pagefind/', language: 'en' })
+  t.after(() => api.destroy())
+  const shards = () => requests.filter((url) => url.endsWith('.pf_index'))
+  const pages = await api.search(null)
+  assert.equal(pages.results.length, 1)
+  assert.deepEqual(shards(), [])
+  const found = await api.search('example')
+  assert.deepEqual(
+    found.results.map((entry) => entry.id),
+    pages.results.map((entry) => entry.id)
+  )
+  assert.ok(shards().length > 0)
+  assert.equal(new Set(shards()).size, shards().length)
 })
 
 test('only programs are versioned, independently of article updates', async (t) => {

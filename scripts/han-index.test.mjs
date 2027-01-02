@@ -74,6 +74,18 @@ async function example(t) {
 
 const ids = (result) => result.results.map((entry) => entry.id)
 
+test('a failed background warm-up does not hide current matches or repeat on every keystroke', async (t) => {
+  const { api, stub } = await example(t)
+  const warm = t.mock.method(stub, 'preload', async () => {
+    throw new Error('offline')
+  })
+  await api.search('Astro')
+  assert.equal(warm.mock.callCount(), 0)
+  assert.deepEqual(ids(await api.search('题解')), ['zh-cn_0', 'zh-cn_3'])
+  assert.deepEqual(ids(await api.search('"题解"')), ['zh-cn_0'])
+  assert.equal(warm.mock.callCount(), 1)
+})
+
 test('Han hints retain native hits, title order, filtered totals and separate search terms', async (t) => {
   const { api, hits, load } = await example(t)
   await api.search('Astro')

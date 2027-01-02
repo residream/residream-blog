@@ -28,6 +28,22 @@ export function surfaceSearchErrors(source: string) {
   if (!source.includes('if(this.initError){throw this.initError;}'))
     throw new Error('Unexpected Pagefind initialization')
   replaceOnce(/this\.init\(options2?\?\.language\)/g, '$&.catch(()=>{})')
+  // A null query lists pages from metadata. Waiting for the empty prefix
+  // downloads every word shard first. Remember those shards for the next
+  // text query, even if it races the background preload (prefixes like "C"
+  // can otherwise see fewer hits than they do after the original listing).
+  if (!source.includes('let filter_only=term===null;'))
+    throw new Error('Unexpected Pagefind listing logic')
+  replaceOnce(
+    /let index_array=JSON\.parse\(index_resp\);/g,
+    '$&const pending=this.pendingWordChunks;' +
+      'if(filter_only){this.pendingWordChunks=index_array;index_array=[]}' +
+      'else if(pending?.length){index_array=[...new Set([...pending,...index_array])]}'
+  )
+  replaceOnce(
+    /await Promise\.all\(\[\.\.\.chunks,\.\.\.filter_chunks\]\);/g,
+    '$&if(pending&&pending===this.pendingWordChunks)this.pendingWordChunks=null;'
+  )
   return source
 }
 

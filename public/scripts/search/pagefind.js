@@ -193,7 +193,14 @@ async function loadDocuments(index, term, original, unfiltered) {
       return native.has(id) || typeof row !== 'string' || keys.every((key) => row.includes(key))
     })
   }
-  return Promise.all(candidates.map((entry) => loadRecord(entry, index)))
+  const records = await Promise.all(candidates.map((entry) => loadRecord(entry, index)))
+  // Finish warming the index after the current matches have their text.
+  // A later query also waits for those chunks if the preload is still in flight.
+  if (!index.warmed && index.api.preload && !globalThis.navigator?.connection?.saveData) {
+    index.warmed = true
+    void index.api.preload(term).catch(() => {})
+  }
+  return records
 }
 
 function countFilters(records) {
